@@ -96,7 +96,12 @@ Rules that keep the pool reviewable:
    | BVA/EP | numeric, length, time or file inputs; fee/balance rule only if the AC defines fee or balance | yes |
    | Transaction/payment | money moves or irreversible server records are created | yes + [references/payment-rules.md](references/payment-rules.md) |
    | State transition / lockout | the AC defines a state machine or lockout | yes |
-   | Information leakage | authentication or credential flows | yes |
+   | Authentication, registration & account flows | login, register, logout, password reset, session or credential flows | yes + [references/checklist-auth.md](references/checklist-auth.md) |
+   | Search | product or content search bars and result pages | yes + [references/checklist-search.md](references/checklist-search.md) |
+   | Catalog, filter & sort (PLP) | product listings, categories, filters, sorting or pagination | yes + [references/checklist-plp.md](references/checklist-plp.md) |
+   | Product detail page (PDP) | product detail views, variant selection or add-to-cart flows | yes + [references/checklist-pdp.md](references/checklist-pdp.md) |
+   | Shopping cart | cart drawer, cart page, quantity updates or guest-to-member cart merge | yes + [references/checklist-cart.md](references/checklist-cart.md) |
+   | Checkout & post-order | checkout forms, shipping, order creation, payment handoff or order history | yes + [references/checklist-checkout.md](references/checklist-checkout.md) |
    | Data export / document generation | application downloads or exports PDF, CSV, Excel, TXT, or JSON reports | yes |
    | Overlays, modals & navigation lifecycle | UI features dialogs, bottom sheets, drawers, modals, or multi-hop flows | yes |
    | Non-functional (network, concurrency, lifecycle, accessibility) | relevant to the architecture; counts toward the derived cap when not tied to an AC | yes |

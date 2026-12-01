@@ -92,7 +92,7 @@ Offer these as suggestions, not as defects, unless the requirement says otherwis
 ## 4. Workflow
 
 1. **Gather**: list the evidence you have and what is missing.
-2. **Inspect**: go through flows and strings against the six pillars. Note observations before judging them.
+2. **Inspect**: go through flows and strings against the six pillars. When auditing a live web application (especially Auth, Search/Filter/PDP, or Cart/Checkout), also consult [references/checklist-web-security-ux.md](references/checklist-web-security-ux.md) for non-Gherkin security, keyboard/autofill UX, and e-commerce integrity checks. Note observations before judging them.
 3. **Classify**: assign type, severity and confidence; merge duplicates.
 4. **Deliver**: produce only the sections the user asked for (see section 5). If the user did not say, give the summary table and offer the rest.
 
