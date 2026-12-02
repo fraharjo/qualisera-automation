@@ -11,6 +11,7 @@
     "test:e2e": "wdio run wdio.android.conf.ts --cucumberOpts.tags=\"@e2e and @automated and @android and not @manual and not @blocked\"",
     "test:feature:sample": "wdio run wdio.android.conf.ts --cucumberOpts.tags=\"@feature-sample and @automated and @android and not @blocked\"",
     "test:manual:dashboard": "ts-node scripts/manual-dashboard/server.ts",
+    "studio": "ts-node scripts/studio/server.ts",
     "lint:tags": "ts-node scripts/lint-tags.ts",
     "check:contracts": "ts-node scripts/check-contracts.ts",
     "req:extract": "ts-node scripts/extract-requirement.ts",

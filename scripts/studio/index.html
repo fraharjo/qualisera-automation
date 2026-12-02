@@ -1,0 +1,1763 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qualisera QA Studio — HITL Test Design & Automation</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #273549;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --purple: #a855f7;
+      --purple-bg: rgba(168, 85, 247, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .brand span { font-size: 12px; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .pill.green { color: var(--green); background: var(--green-bg); border-color: rgba(16,185,129,0.35); }
+    .pill.red { color: var(--red); background: var(--red-bg); border-color: rgba(239,68,68,0.35); }
+    .pill.amber { color: var(--amber); background: var(--amber-bg); border-color: rgba(245,158,11,0.35); }
+    .pill.purple { color: var(--purple); background: var(--purple-bg); border-color: rgba(168,85,247,0.35); }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      padding: 12px 24px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 10px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
+    main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 16px; }
+    .card p.sub { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+    input[type="text"], input[type="url"], input[type="password"], input[type="number"], select, textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    textarea { min-height: 140px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.green { background: var(--green); border-color: var(--green); color: #052e16; }
+    .btn.red { background: var(--red-bg); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+    .btn.sm { padding: 6px 11px; font-size: 12px; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .kpi .num { font-size: 24px; font-weight: 700; }
+    .kpi .lbl { font-size: 12px; color: var(--muted); }
+    .scenario-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .scenario-card.APPROVED { border-left-color: var(--green); }
+    .scenario-card.REJECTED { border-left-color: var(--red); opacity: 0.78; }
+    .scenario-card.PENDING { border-left-color: var(--amber); }
+    .steps-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: #cbd5e1;
+    }
+    .steps-box div { margin: 2px 0; }
+    .kw { color: #60a5fa; font-weight: 600; }
+    .filter-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .filter-pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+    code { background: var(--bg); padding: 2px 6px; border-radius: 4px; font-size: 12px; color: #93c5fd; }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--surface-2);
+      border: 1px solid var(--primary);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+      z-index: 99;
+      display: none;
+    }
+    .hidden { display: none !important; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .checkbox-row input { width: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div>
+        <h1>⚡ Qualisera QA Studio</h1>
+        <span>Shift-Left HITL Test Design &amp; Multi-AI Automation</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <select id="draftSelector" style="width:auto; min-width:190px;" onchange="selectDraftFromDropdown()">
+        <option value="">-- Pilih Draft Fitur --</option>
+      </select>
+      <span id="providerBadge" class="pill purple">AI: loading...</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="input" onclick="switchTab('input')">1. Input &amp; Generate</button>
+    <button class="tab-btn" data-tab="review" onclick="switchTab('review')">2. Review Queue (Approve / Reject)</button>
+    <button class="tab-btn" data-tab="build" onclick="switchTab('build')">3. Build, Contracts &amp; Promote</button>
+    <button class="tab-btn" data-tab="run" onclick="switchTab('run')">4. Run Test &amp; Allure Viewer</button>
+    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">5. AI &amp; Port Settings</button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: INPUT & GENERATE -->
+    <section id="tab-input" class="tab-panel active">
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <h2>🤖 1. Pilih AI Provider &amp; API Key</h2>
+            <p class="sub" style="margin:0;">Pilih Gemini, Claude, atau OpenAI-Compatible lalu masukkan API Key sekali saja (tersimpan aman di <code>.env</code> lokal).</p>
+          </div>
+          <span id="quickKeyBadge" class="pill amber">Belum ada API Key</span>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:10px;">
+          <div>
+            <label for="quickProvider">AI Provider</label>
+            <select id="quickProvider" onchange="onQuickProviderChange()">
+              <option value="cli">Local AI CLI (Pakai Langganan Gemini / Claude Pro / ChatGPT Plus)</option>
+              <option value="gemini">Google Gemini API (Gratis di AI Studio)</option>
+              <option value="anthropic">Anthropic Claude API</option>
+              <option value="openai">OpenAI-Compatible (OpenAI / OpenRouter / Ollama)</option>
+              <option value="manual">Tanpa API Key (Mode Copy-Paste Chat Bridge)</option>
+            </select>
+          </div>
+          <div id="quickModelWrap">
+            <label for="quickModelSelect">Model AI</label>
+            <div class="row" style="flex-wrap:nowrap;">
+              <select id="quickModelSelect" onchange="onQuickModelChange()" style="flex:1;"></select>
+              <button type="button" id="btnFetchModels" class="btn sm" onclick="fetchLiveModels()" title="Ambil daftar model live dari API key kamu">🔄</button>
+            </div>
+            <input id="quickModelCustom" type="text" class="hidden" placeholder="Ketik nama model custom (mis. llama3.2)" style="margin-top:6px;" />
+          </div>
+          <div id="quickCliWrap" class="hidden">
+            <label for="quickCliTool">Pilih Official AI CLI (OAuth Langganan)</label>
+            <div class="row" style="flex-wrap:nowrap; margin-bottom:6px;">
+              <select id="quickCliTool" onchange="onQuickCliToolChange()" style="flex:1;"></select>
+              <button type="button" class="btn sm primary" onclick="saveQuickAiConfig()">💾 Simpan</button>
+            </div>
+            <div class="row" style="flex-wrap:nowrap;">
+              <select id="quickCliModelSelect" onchange="onQuickCliModelChange()" style="flex:1;">
+                <option value="">Default Model CLI (Otomatis)</option>
+              </select>
+              <button type="button" id="btnFetchCliModels" class="btn sm" onclick="fetchCliModels()" title="Muat daftar model live dari CLI">🔄</button>
+            </div>
+            <input id="quickCliModelCustom" type="text" class="hidden" placeholder="Ketik nama model CLI custom..." style="margin-top:6px;" />
+            <div id="quickCliHint" style="font-size:11.5px; color:var(--muted); margin-top:5px;"></div>
+          </div>
+        </div>
+
+        <div id="quickApiKeyWrap" style="margin-bottom:4px;">
+          <label for="quickApiKey" id="quickApiKeyLabel">Gemini API Key</label>
+          <div class="row" style="flex-wrap:nowrap;">
+            <input id="quickApiKey" type="password" placeholder="Paste API Key di sini (mis. AIza... / sk-ant-...)" style="flex:1;" />
+            <button type="button" class="btn sm" onclick="toggleQuickKeyVisibility()" title="Lihat / Sembunyikan API Key">👁️</button>
+            <button type="button" class="btn sm primary" onclick="saveQuickAiConfig()">💾 Simpan</button>
+          </div>
+          <div id="quickKeyHint" style="font-size:11.5px; color:var(--muted); margin-top:5px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>2. Masukkan Requirement &amp; Target Aplikasi</h2>
+        <p class="sub">Upload dokumen Jira/PRD (.pdf, .docx, .md, .txt, .html) atau paste Acceptance Criteria. Tidak masalah jika APK / Web belum selesai di-develop!</p>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="inFeature">Nama Fitur (slug) *</label>
+            <input id="inFeature" type="text" placeholder="contoh: checkout, onboarding, login" oninput="autoFillReqKey()" />
+          </div>
+          <div>
+            <label for="inReqKey">Requirement / Jira Key</label>
+            <input id="inReqKey" type="text" placeholder="contoh: REQ-CHECKOUT atau JIRA-101" />
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="inPlatform">Target Platform</label>
+            <select id="inPlatform" onchange="toggleTargetFields()">
+              <option value="android">Android (Appium)</option>
+              <option value="ios">iOS (Appium)</option>
+              <option value="web">Web (WebdriverIO Chrome)</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
+            <label class="checkbox-row" style="text-transform:none; color:var(--text); margin:0;">
+              <input id="inInDev" type="checkbox" checked onchange="toggleTargetFields()" />
+              Build / APK masih in-develop (gunakan Shift-Left UI Contracts)
+            </label>
+          </div>
+        </div>
+
+        <div id="webUrlWrap" class="hidden" style="margin-bottom:14px;">
+          <label for="inTargetUrl">URL Staging / Live Web (Bisa langsung Auto-Scan tanpa PRD!)</label>
+          <div class="row" style="flex-wrap:nowrap;">
+            <input id="inTargetUrl" type="url" placeholder="https://staging.example.com/login" style="flex:1;" />
+            <button type="button" id="btnReconWeb" class="btn sm" onclick="scanWebUrl()">🔍 Auto-Scan URL</button>
+          </div>
+          <div id="reconStatus" style="font-size:12px; color:var(--muted); margin-top:5px;"></div>
+        </div>
+
+        <div id="apkWrap" class="hidden" style="margin-bottom:14px;">
+          <label for="inApkFile">Upload APK / IPA (Opsional — disimpan ke folder apps/)</label>
+          <div class="row">
+            <input id="inApkFile" type="file" accept=".apk,.ipa" style="width:auto;" onchange="uploadApk()" />
+            <span id="apkStatus" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;">
+          <label for="inReqFile">Upload File PRD / Jira (.pdf, .docx, .md, .txt, .html) — Opsional</label>
+          <div class="row">
+            <input id="inReqFile" type="file" accept=".pdf,.docx,.md,.txt,.html,.htm,.csv,.json" style="width:auto;" onchange="uploadRequirement()" />
+            <span id="reqUploadStatus" style="font-size:12px; color:var(--muted);"></span>
+          </div>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <label for="inReqText">Teks Requirement / Acceptance Criteria *</label>
+          <textarea id="inReqText" placeholder="Paste user story & Acceptance Criteria di sini (atau upload file di atas agar terekstrak otomatis)...&#10;&#10;Contoh:&#10;AC-01: User dapat mendaftar dengan email valid dan password minimal 8 karakter (huruf & angka).&#10;AC-02: Sistem menolak email yang sudah terdaftar."></textarea>
+        </div>
+
+        <div class="row">
+          <button id="btnGenerate" class="btn primary" onclick="generateScenarios()">✨ Generate Draft Scenarios</button>
+          <span id="genSpinner" style="font-size:13px; color:var(--muted);"></span>
+        </div>
+      </div>
+
+      <!-- Zero-API-Key Chat Bridge Panel -->
+      <div id="manualBridgeCard" class="card hidden">
+        <h2>🤝 Zero-API-Key Chat Bridge (Claude Pro / ChatGPT Plus / Gemini / Antigravity)</h2>
+        <p class="sub">Tidak perlu API key! Copy prompt di bawah, paste ke AI pilihan kamu, lalu paste hasil JSON-nya ke kotak di sebelah kanan untuk masuk ke Review Queue (Approve / Reject).</p>
+        <div class="grid-2">
+          <div>
+            <div class="row-between" style="margin-bottom:6px;">
+              <label style="margin:0;">1. Prompt Siap Copy</label>
+              <button class="btn sm" onclick="copyBridgePrompt()">📋 Copy Prompt</button>
+            </div>
+            <textarea id="bridgePromptBox" readonly style="min-height:220px; font-family:monospace; font-size:12px;"></textarea>
+          </div>
+          <div>
+            <div class="row-between" style="margin-bottom:6px;">
+              <label style="margin:0;">2. Paste JSON Hasil AI</label>
+              <button class="btn sm green" onclick="importBridgeJson()">📥 Import ke Review Queue</button>
+            </div>
+            <textarea id="bridgeJsonInput" placeholder='Paste output JSON dari Claude / ChatGPT / Gemini di sini...' style="min-height:220px; font-family:monospace; font-size:12px;"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: REVIEW QUEUE -->
+    <section id="tab-review" class="tab-panel">
+      <div id="reviewEmpty" class="card">
+        <h2>Belum Ada Draft Dipilih</h2>
+        <p class="sub">Generate skenario di Tab 1 terlebih dahulu, atau pilih draft yang sudah ada di dropdown kanan atas.</p>
+      </div>
+
+      <div id="reviewContent" class="hidden">
+        <div class="kpi-grid">
+          <div class="kpi"><div class="num" id="kpiTotal">0</div><div class="lbl">Total Scenarios</div></div>
+          <div class="kpi"><div class="num" style="color:var(--green);" id="kpiApproved">0</div><div class="lbl">Approved (Siap Automate)</div></div>
+          <div class="kpi"><div class="num" style="color:var(--amber);" id="kpiPending">0</div><div class="lbl">Pending Review</div></div>
+          <div class="kpi"><div class="num" style="color:var(--red);" id="kpiRejected">0</div><div class="lbl">Rejected (Dropped)</div></div>
+          <div class="kpi"><div class="num" style="color:var(--purple);" id="kpiOq">0</div><div class="lbl">Open Questions</div></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <div class="row" id="filterBar">
+              <button class="filter-pill active" onclick="setFilter('ALL', this)">Semua</button>
+              <button class="filter-pill" onclick="setFilter('PENDING', this)">Pending</button>
+              <button class="filter-pill" onclick="setFilter('APPROVED', this)">Approved</button>
+              <button class="filter-pill" onclick="setFilter('REJECTED', this)">Rejected</button>
+              <button class="filter-pill" onclick="setFilter('Positive', this)">Positive</button>
+              <button class="filter-pill" onclick="setFilter('Negative', this)">Negative</button>
+              <button class="filter-pill" onclick="setFilter('Edge', this)">Edge</button>
+            </div>
+            <div class="row">
+              <button class="btn sm" onclick="toggleAddScenarioForm()">➕ Tambah Skenario</button>
+              <label class="btn sm" style="margin:0; text-transform:none; letter-spacing:0; cursor:pointer;">
+                📤 Upload &amp; Gabung File
+                <input id="mergeTestFile" type="file" accept=".xlsx,.csv,.docx,.pdf,.md,.txt,.json,.feature" class="hidden" onchange="uploadAndMergeTestFile()" />
+              </label>
+              <button class="btn green sm" onclick="bulkReview('approve_all')">✅ Approve All Pending</button>
+              <button class="btn sm" onclick="bulkReview('reset_all')">🔄 Reset All</button>
+              <button class="btn primary sm" onclick="switchTab('build')">Lanjut ke Build Suite →</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="mergeReportBox" class="card hidden">
+          <div class="row-between" style="margin-bottom:8px;">
+            <strong id="mergeReportTitle">Hasil Gabung File Test Case</strong>
+            <button class="btn sm" onclick="document.getElementById('mergeReportBox').classList.add('hidden')">✕ Tutup</button>
+          </div>
+          <div id="mergeReportBody" style="font-size:13px;"></div>
+        </div>
+
+        <div id="addScenarioCard" class="card hidden">
+          <div class="row-between" style="margin-bottom:10px;">
+            <h2 style="margin:0;">➕ Tambah Skenario Manual</h2>
+            <button class="btn sm" onclick="toggleAddScenarioForm()">✕ Tutup</button>
+          </div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div>
+              <label for="addTitle">Judul Skenario *</label>
+              <input id="addTitle" type="text" placeholder="Contoh: Login gagal jika akun sedang dinonaktifkan" />
+            </div>
+            <div class="grid-2" style="gap:8px;">
+              <div>
+                <label for="addBucket">Kategori</label>
+                <select id="addBucket">
+                  <option value="Positive">Positive</option>
+                  <option value="Negative">Negative</option>
+                  <option value="Edge">Edge</option>
+                </select>
+              </div>
+              <div>
+                <label for="addPriority">Priority</label>
+                <select id="addPriority">
+                  <option value="p0">@p0 (Smoke)</option>
+                  <option value="p1" selected>@p1 (Regression)</option>
+                  <option value="p2">@p2 (Edge)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div>
+              <label for="addAcRef">AC Ref</label>
+              <input id="addAcRef" type="text" value="AC-01" placeholder="AC-01 atau derived" />
+            </div>
+            <div>
+              <label for="addContracts">UI Contracts (opsional, pisah koma)</label>
+              <input id="addContracts" type="text" placeholder="login-email-input, login-error-banner" />
+            </div>
+          </div>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div>
+              <label for="addGiven">Given (1 baris per langkah)</label>
+              <textarea id="addGiven" style="min-height:70px;" placeholder="User berada di halaman login"></textarea>
+            </div>
+            <div>
+              <label for="addWhen">When (1 baris per langkah)</label>
+              <textarea id="addWhen" style="min-height:70px;" placeholder="User memasukkan email akun nonaktif lalu klik Masuk"></textarea>
+            </div>
+          </div>
+          <div style="margin-bottom:12px;">
+            <label for="addThen">Then (Expected Result — 1 baris per langkah)</label>
+            <textarea id="addThen" style="min-height:70px;" placeholder="Sistem menampilkan pesan error bahwa akun tidak aktif"></textarea>
+          </div>
+          <button class="btn green" onclick="submitManualScenario()">💾 Simpan &amp; Approve Skenario</button>
+        </div>
+
+        <div id="oqSection" class="card hidden">
+          <h2>❓ Open Questions (Konfirmasi ke PM / Dev)</h2>
+          <p class="sub">Catat jawaban untuk pertanyaan terbuka sebelum build suite agar tidak ada asumsi tersembunyi.</p>
+          <div id="oqList"></div>
+        </div>
+
+        <div id="scenarioList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BUILD & UI CONTRACTS -->
+    <section id="tab-build" class="tab-panel">
+      <div id="buildEmpty" class="card">
+        <h2>Belum Ada Draft Dipilih</h2>
+        <p class="sub">Pilih draft dan Approve minimal 1 skenario di Tab 2 terlebih dahulu.</p>
+      </div>
+
+      <div id="buildContent" class="hidden">
+        <div class="card">
+          <div class="row-between">
+            <div>
+              <h2>🚀 Build Automation Suite (Hanya Skenario Approved)</h2>
+              <p class="sub" id="buildSummaryText">Menghasilkan test-matrix.md, .feature, .screen.ts, dan .steps.ts di generated/&lt;fitur&gt;/ lalu memvalidasinya lewat check:generated.</p>
+            </div>
+            <div class="row">
+              <button id="btnBuildSuite" class="btn primary" onclick="buildSuite()">🚀 Build Test Suite</button>
+              <button class="btn" onclick="exportDocs()">📊 Export Docs (CSV / XLSX)</button>
+            </div>
+          </div>
+
+          <div id="buildResultBox" class="hidden" style="margin-top:16px;">
+            <div class="row" style="margin-bottom:10px;">
+              <span id="checkBadge" class="pill"></span>
+              <span id="buildFilesText" style="font-size:12px; color:var(--muted);"></span>
+            </div>
+            <pre id="checkOutputPre"></pre>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:12px;">
+            <div>
+              <h2>🧩 Developer UI Contract Checklist (Shift-Left)</h2>
+              <p class="sub" style="margin:0;">Berikan daftar ID ini ke developer agar saat APK / Web build selesai, skrip automation langsung mengenali elemennya tanpa tebak-tebakan selector.</p>
+            </div>
+            <button class="btn sm" onclick="copyContractsForDev()">📋 Copy untuk Slack / Jira Dev</button>
+          </div>
+          <div id="contractsTableWrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div>
+              <h2>🎯 Langkah Selanjutnya — Promosikan ke Production Suite (<code>features/</code>)</h2>
+              <p class="sub" style="margin:0;">Jika build/APK atau staging URL sudah siap, promosikan draft ini ke <code>features/&lt;fitur&gt;/</code> (otomatis audit duplikat step, rewrite import, tambah script <code>package.json</code>, dan jalankan <code>lint:tags</code> + <code>typecheck</code> + <code>docs:generate</code>).</p>
+            </div>
+            <div class="row">
+              <button id="btnPromoteSuite" class="btn green" onclick="promoteSuite()" disabled title="Klik Build Test Suite terlebih dahulu">🚀 Promote ke features/</button>
+              <button id="btnGoToRunTab" class="btn primary" onclick="switchTab('run')" disabled title="Klik Promote ke features/ terlebih dahulu">Lanjut ke Tab Run Test →</button>
+            </div>
+          </div>
+          <div id="promoteResultBox" class="hidden" style="margin-top:12px;">
+            <div class="row" style="margin-bottom:8px;">
+              <span id="promoteBadge" class="pill green"></span>
+              <span id="promoteScriptText" style="font-size:12px; color:var(--muted);"></span>
+            </div>
+            <pre id="promoteOutputPre"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: RUN TEST & ALLURE VIEWER -->
+    <section id="tab-run" class="tab-panel">
+      <div class="card">
+        <div class="row-between" style="margin-bottom:12px;">
+          <div>
+            <h2>▶️ Run Automated Test Suite</h2>
+            <p class="sub" style="margin:0;">Jalankan suite production dari <code>features/</code> secara langsung dan pantau log-nya secara real-time.</p>
+          </div>
+          <span id="runStatusBadge" class="pill">Idle</span>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="runPlatform">Platform</label>
+            <select id="runPlatform" onchange="updateMatchedScenarioCount()">
+              <option value="web">Web (wdio.web.conf.ts)</option>
+              <option value="android">Android (wdio.android.conf.ts)</option>
+              <option value="ios">iOS (wdio.ios.conf.ts)</option>
+            </select>
+          </div>
+          <div>
+            <label for="runModule">Modul Fitur (features/)</label>
+            <select id="runModule" onchange="updateMatchedScenarioCount()">
+              <option value="">Semua Modul</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="runTagFilter">Filter Skenario</label>
+            <select id="runTagFilter" onchange="updateMatchedScenarioCount()">
+              <option value="all">Semua @automated</option>
+              <option value="smoke">Smoke Only (@smoke / P0)</option>
+              <option value="regression">Regression Only (@regression)</option>
+              <option value="security">Security Only (@security)</option>
+              <option value="api">API Only (@api)</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:flex-end; padding-bottom:8px;">
+            <label class="checkbox-row" style="text-transform:none; color:var(--text); margin:0;">
+              <input id="runHeadless" type="checkbox" checked />
+              Headless Mode (jalan di background tanpa membuka jendela browser)
+            </label>
+          </div>
+        </div>
+
+        <div class="row" style="margin-bottom:14px;">
+          <button id="btnStartRun" class="btn green" onclick="startTestRun()">▶️ Run Test Sekarang</button>
+          <button id="btnStopRun" class="btn red hidden" onclick="stopTestRun()">⏹️ Stop Test</button>
+          <button class="btn primary" onclick="openFullAllureReport()">📊 Buka Full Allure Report</button>
+          <button class="btn sm" onclick="loadAllureSummary()">🔄 Refresh Hasil Allure</button>
+          <span id="matchedCountBadge" class="pill purple">Menghitung skenario...</span>
+        </div>
+
+        <pre id="runLogsPre" style="max-height:280px; overflow-y:auto;">Siap menjalankan test. Pilih platform &amp; modul di atas lalu klik "Run Test Sekarang".</pre>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:12px;">
+          <div>
+            <h2>📊 Allure Results &amp; Failure Screenshot Viewer</h2>
+            <p class="sub" style="margin:0;">Membaca hasil eksekusi terakhir dari <code>reports/allure-results/</code> beserta screenshot saat gagal.</p>
+          </div>
+          <div class="row" id="allureFilterBar">
+            <button class="filter-pill active" onclick="setAllureFilter('ALL', this)">Semua</button>
+            <button class="filter-pill" onclick="setAllureFilter('ISSUES', this)">Failed &amp; Broken</button>
+            <button class="filter-pill" onclick="setAllureFilter('PASSED', this)">Passed</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="num" id="alTotal">0</div><div class="lbl">Total Executed</div></div>
+          <div class="kpi"><div class="num" style="color:var(--green);" id="alPassed">0</div><div class="lbl">Passed</div></div>
+          <div class="kpi"><div class="num" style="color:var(--red);" id="alFailed">0</div><div class="lbl">Failed</div></div>
+          <div class="kpi"><div class="num" style="color:var(--amber);" id="alBroken">0</div><div class="lbl">Broken</div></div>
+        </div>
+
+        <div id="allureList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SETTINGS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <h2>⚙️ Pengaturan Multi-AI Provider &amp; Port Studio</h2>
+        <p class="sub">Pilih provider AI yang kamu punya (Gemini, Claude, OpenAI/OpenRouter/Ollama lokal) atau gunakan mode <strong>Zero-API-Key Chat Bridge</strong>. Key disimpan di file <code>.env</code> lokal dan tidak pernah ditampilkan kembali.</p>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="setProvider">AI Provider Aktif</label>
+            <select id="setProvider" onchange="onProviderChange()">
+              <option value="cli">Local AI CLI (Gemini CLI / Claude Code / Codex CLI)</option>
+              <option value="manual">Zero-API-Key (Chat Bridge — Claude/ChatGPT/Gemini/Antigravity)</option>
+              <option value="gemini">Google Gemini API</option>
+              <option value="anthropic">Anthropic Claude API</option>
+              <option value="openai">OpenAI-Compatible (OpenAI / OpenRouter / DeepSeek / Groq / Ollama)</option>
+            </select>
+          </div>
+          <div>
+            <label for="setModel">Model Name</label>
+            <input id="setModel" type="text" placeholder="gemini-2.5-flash / claude-sonnet-4-20250514 / gpt-4o-mini" />
+          </div>
+        </div>
+
+        <div id="baseUrlGroup" class="hidden" style="margin-bottom:14px;">
+          <label for="setBaseUrl">Custom Base URL (OpenAI / OpenRouter / Ollama)</label>
+          <input id="setBaseUrl" type="url" placeholder="https://api.openai.com/v1 atau http://localhost:11434/v1" />
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div>
+            <label for="setGeminiKey">GEMINI_API_KEY <span id="keyStatusGemini"></span></label>
+            <input id="setGeminiKey" type="password" placeholder="Isi hanya jika ingin set/ganti key..." />
+          </div>
+          <div>
+            <label for="setAnthropicKey">ANTHROPIC_API_KEY <span id="keyStatusAnthropic"></span></label>
+            <input id="setAnthropicKey" type="password" placeholder="Isi hanya jika ingin set/ganti key..." />
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:18px;">
+          <div>
+            <label for="setOpenaiKey">OPENAI_API_KEY (atau OpenRouter/Groq key) <span id="keyStatusOpenai"></span></label>
+            <input id="setOpenaiKey" type="password" placeholder="Kosongkan jika pakai Ollama lokal..." />
+          </div>
+          <div>
+            <label for="setPort">Default STUDIO_PORT (berlaku setelah restart server)</label>
+            <input id="setPort" type="number" min="1024" max="65535" placeholder="3333" />
+          </div>
+        </div>
+
+        <button class="btn primary" onclick="saveSettings()">💾 Simpan Pengaturan ke .env</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let currentConfig = null;
+    let currentDraft = null;
+    let currentFilter = 'ALL';
+    let lastUploadedApk = '';
+    let lastUploadedReq = '';
+    let currentContracts = [];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+      if (name === 'build' && currentDraft) renderBuildTab();
+      if (name === 'run') {
+        loadPromotedFeatures();
+        loadAllureSummary();
+        pollRunStatus();
+      }
+    }
+
+    function autoFillReqKey() {
+      const f = document.getElementById('inFeature').value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-');
+      const rk = document.getElementById('inReqKey');
+      if (!rk.dataset.touched && f) rk.value = 'REQ-' + f;
+    }
+
+    function toggleTargetFields() {
+      const platform = document.getElementById('inPlatform').value;
+      const inDev = document.getElementById('inInDev').checked;
+      document.getElementById('webUrlWrap').classList.toggle('hidden', platform !== 'web' || inDev);
+      document.getElementById('apkWrap').classList.toggle('hidden', platform === 'web' || inDev);
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/config');
+      currentConfig = await res.json();
+      const labelMap = {
+        cli: 'Local CLI (' + (currentConfig.cliTool || 'gemini') + ')',
+        manual: 'Chat Bridge (No API Key)',
+        gemini: 'Gemini (' + currentConfig.model + ')',
+        anthropic: 'Claude (' + currentConfig.model + ')',
+        openai: 'OpenAI-Compat (' + currentConfig.model + ')'
+      };
+      document.getElementById('providerBadge').textContent = 'AI: ' + (labelMap[currentConfig.provider] || currentConfig.provider);
+      document.getElementById('setProvider').value = currentConfig.provider;
+      document.getElementById('setModel').value = currentConfig.model || '';
+      document.getElementById('setBaseUrl').value = currentConfig.baseUrl || '';
+      document.getElementById('setPort').value = currentConfig.port || 3333;
+      document.getElementById('keyStatusGemini').textContent = currentConfig.keys.gemini ? '(Configured ✅)' : '(Not set)';
+      document.getElementById('keyStatusAnthropic').textContent = currentConfig.keys.anthropic ? '(Configured ✅)' : '(Not set)';
+      document.getElementById('keyStatusOpenai').textContent = currentConfig.keys.openai ? '(Configured ✅)' : '(Not set)';
+      document.getElementById('quickProvider').value = currentConfig.provider === 'manual' ? 'gemini' : currentConfig.provider;
+      onProviderChange(false);
+      onQuickProviderChange();
+    }
+
+    const MODEL_PRESETS = {
+      gemini: [
+        { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (Recommended — Cepat & Free Tier)' },
+        { value: 'gemini-3.5-flash', label: 'gemini-3.5-flash (Seimbang & Akurat)' },
+        { value: 'gemini-3.5-pro', label: 'gemini-3.5-pro (PRD Kompleks / Akurasi Tinggi)' }
+      ],
+      anthropic: [
+        { value: 'claude-sonnet-4-20250514', label: 'claude-sonnet-4-20250514 (Recommended)' },
+        { value: 'claude-3-7-sonnet-latest', label: 'claude-3-7-sonnet-latest (Sonnet 3.7)' },
+        { value: 'claude-3-5-haiku-latest', label: 'claude-3-5-haiku-latest (Cepat & Hemat)' }
+      ],
+      openai: [
+        { value: 'gpt-4o-mini', label: 'gpt-4o-mini (Cepat & Hemat)' },
+        { value: 'gpt-4o', label: 'gpt-4o (Akurat)' },
+        { value: 'deepseek-chat', label: 'deepseek-chat (DeepSeek)' },
+        { value: 'llama3.2', label: 'llama3.2 (Ollama Lokal)' }
+      ]
+    };
+
+    function populateModelDropdown(provider, preferredModel) {
+      const sel = document.getElementById('quickModelSelect');
+      const customInp = document.getElementById('quickModelCustom');
+      const presets = MODEL_PRESETS[provider] || [];
+      sel.innerHTML = '';
+      for (const m of presets) {
+        const opt = document.createElement('option');
+        opt.value = m.value;
+        opt.textContent = m.label;
+        sel.appendChild(opt);
+      }
+      const customOpt = document.createElement('option');
+      customOpt.value = '__custom__';
+      customOpt.textContent = 'Custom model... (ketik sendiri)';
+      sel.appendChild(customOpt);
+
+      if (preferredModel && presets.some(m => m.value === preferredModel)) {
+        sel.value = preferredModel;
+        customInp.classList.add('hidden');
+      } else if (preferredModel && provider === currentConfig?.provider && preferredModel !== 'chat-bridge') {
+        sel.value = '__custom__';
+        customInp.value = preferredModel;
+        customInp.classList.remove('hidden');
+      } else if (presets.length) {
+        sel.value = presets[0].value;
+        customInp.classList.add('hidden');
+      }
+    }
+
+    function onQuickModelChange() {
+      const val = document.getElementById('quickModelSelect').value;
+      document.getElementById('quickModelCustom').classList.toggle('hidden', val !== '__custom__');
+    }
+
+    function onQuickCliModelChange() {
+      const val = document.getElementById('quickCliModelSelect').value;
+      document.getElementById('quickCliModelCustom').classList.toggle('hidden', val !== '__custom__');
+    }
+
+    function getSelectedQuickModel() {
+      const p = document.getElementById('quickProvider').value;
+      if (p === 'manual') return 'chat-bridge';
+      if (p === 'cli') {
+        const val = document.getElementById('quickCliModelSelect')?.value || '';
+        if (val === '__custom__') return document.getElementById('quickCliModelCustom')?.value.trim() || '';
+        return val;
+      }
+      const val = document.getElementById('quickModelSelect').value;
+      if (val === '__custom__') return document.getElementById('quickModelCustom').value.trim();
+      return val;
+    }
+
+    async function fetchCliModels(silent = false) {
+      const tool = document.getElementById('quickCliTool').value;
+      const btn = document.getElementById('btnFetchCliModels');
+      const sel = document.getElementById('quickCliModelSelect');
+      btn.disabled = true;
+      btn.textContent = '⏳';
+      try {
+        const res = await fetch('/api/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'cli', cliTool: tool })
+        });
+        const data = await res.json();
+        const prev = sel.value || (currentConfig?.provider === 'cli' ? currentConfig?.model : '');
+        sel.innerHTML = '<option value="">Default Model CLI (Otomatis)</option>';
+        for (const m of data.models || []) {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.label;
+          sel.appendChild(opt);
+        }
+        const customOpt = document.createElement('option');
+        customOpt.value = '__custom__';
+        customOpt.textContent = 'Custom model... (ketik sendiri)';
+        sel.appendChild(customOpt);
+        if (prev && Array.from(sel.options).some(o => o.value === prev)) {
+          sel.value = prev;
+        }
+        onQuickCliModelChange();
+        if (!silent) showToast(`Memuat ${(data.models || []).length} model untuk CLI "${tool}"!`);
+      } catch {
+        if (!silent) showToast('Gagal memuat daftar model CLI.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄';
+      }
+    }
+
+    function onQuickCliToolChange() {
+      const tool = document.getElementById('quickCliTool').value;
+      const installed = Boolean(currentConfig?.installedClis?.[tool]);
+      const badge = document.getElementById('quickKeyBadge');
+      const hint = document.getElementById('quickCliHint');
+      const cmds = {
+        agy: 'Install Antigravity CLI dari https://antigravity.google',
+        claude: 'npm install -g @anthropic-ai/claude-code && claude',
+        codex: 'npm install -g @openai/codex && codex login',
+        gemini: 'npm install -g @google/gemini-cli && gemini (enterprise/workspace)'
+      };
+      badge.className = installed ? 'pill green' : 'pill amber';
+      badge.textContent = installed ? `CLI "${tool}" Terpasang ✅` : `CLI "${tool}" Belum Terpasang`;
+      hint.innerHTML = installed
+        ? `Siap pakai! Menggunakan sesi login OAuth dari <code>${tool}</code> tanpa perlu API Key.`
+        : `Belum terpasang. Install &amp; login sekali di terminal: <code>${cmds[tool]}</code>`;
+      if (installed) fetchCliModels(true);
+    }
+
+    function onQuickProviderChange() {
+      const p = document.getElementById('quickProvider').value;
+      const wrap = document.getElementById('quickApiKeyWrap');
+      const modelWrap = document.getElementById('quickModelWrap');
+      const cliWrap = document.getElementById('quickCliWrap');
+      const lbl = document.getElementById('quickApiKeyLabel');
+      const inp = document.getElementById('quickApiKey');
+      const hint = document.getElementById('quickKeyHint');
+      const badge = document.getElementById('quickKeyBadge');
+
+      if (p === 'cli') {
+        wrap.classList.add('hidden');
+        modelWrap.classList.add('hidden');
+        cliWrap.classList.remove('hidden');
+        const sel = document.getElementById('quickCliTool');
+        const inst = currentConfig?.installedClis || {};
+        sel.innerHTML = [
+          { id: 'agy', name: 'Antigravity CLI (Google AI Pro / Gemini 4)' },
+          { id: 'claude', name: 'Claude Code CLI (Langganan Claude Pro/Max)' },
+          { id: 'codex', name: 'OpenAI Codex CLI (Langganan ChatGPT Plus/Pro)' },
+          { id: 'gemini', name: 'Gemini CLI (Workspace / Enterprise)' }
+        ].map(t => `<option value="${t.id}">${t.name} — ${inst[t.id] ? 'Terpasang ✅' : 'Belum terpasang'}</option>`).join('');
+        sel.value = currentConfig?.cliTool || (inst.agy ? 'agy' : 'claude');
+        onQuickCliToolChange();
+        return;
+      }
+
+      cliWrap.classList.add('hidden');
+
+      if (p === 'manual') {
+        wrap.classList.add('hidden');
+        modelWrap.classList.add('hidden');
+        badge.className = 'pill purple';
+        badge.textContent = 'Mode Copy-Paste (No API Key)';
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      modelWrap.classList.remove('hidden');
+      populateModelDropdown(p, currentConfig?.provider === p ? currentConfig?.model : '');
+
+      const hasKey = Boolean(currentConfig?.keys?.[p]);
+      badge.className = hasKey ? 'pill green' : 'pill amber';
+      badge.textContent = hasKey ? `${p.toUpperCase()} API Key Tersimpan ✅` : `Isi ${p.toUpperCase()} API Key`;
+
+      if (p === 'gemini') {
+        lbl.textContent = 'Gemini API Key';
+        inp.placeholder = hasKey ? 'Key tersimpan (kosongkan jika tidak ganti)' : 'Paste Gemini API Key (AIza...)';
+        hint.innerHTML = 'Belum punya? Buat gratis di <a href="https://aistudio.google.com/apikey" target="_blank" style="color:#60a5fa;">aistudio.google.com/apikey</a>';
+      } else if (p === 'anthropic') {
+        lbl.textContent = 'Anthropic Claude API Key';
+        inp.placeholder = hasKey ? 'Key tersimpan (kosongkan jika tidak ganti)' : 'Paste Claude API Key (sk-ant-...)';
+        hint.innerHTML = 'Ambil API key di <a href="https://console.anthropic.com/settings/keys" target="_blank" style="color:#60a5fa;">console.anthropic.com/settings/keys</a>';
+      } else {
+        lbl.textContent = 'OpenAI / OpenRouter API Key';
+        inp.placeholder = hasKey ? 'Key tersimpan (kosongkan jika pakai Ollama lokal)' : 'Paste API Key (sk-...) atau kosongkan untuk Ollama';
+        hint.textContent = 'Base URL & model bisa diatur lebih lanjut di Tab 4 (Settings).';
+      }
+    }
+
+    function toggleQuickKeyVisibility() {
+      const inp = document.getElementById('quickApiKey');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    async function fetchLiveModels() {
+      const p = document.getElementById('quickProvider').value;
+      if (p === 'manual') return;
+      const btn = document.getElementById('btnFetchModels');
+      const apiKey = document.getElementById('quickApiKey').value.trim();
+      const baseUrl = document.getElementById('setBaseUrl').value.trim();
+      btn.disabled = true;
+      btn.textContent = '⏳';
+      try {
+        const res = await fetch('/api/models', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: p, apiKey, baseUrl })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('Gagal ambil daftar model: ' + (data.error || res.statusText));
+          return;
+        }
+        const liveModels = (data.models || []).map(m => ({ value: m.id, label: m.label }));
+        if (liveModels.length === 0) {
+          showToast('Tidak ada model ditemukan pada API key ini.');
+          return;
+        }
+        MODEL_PRESETS[p] = liveModels;
+        populateModelDropdown(p, getSelectedQuickModel());
+        showToast(`Berhasil memuat ${liveModels.length} model aktif dari ${p.toUpperCase()}!`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄';
+      }
+    }
+
+    async function saveQuickAiConfig(silent = false) {
+      const p = document.getElementById('quickProvider').value;
+      const model = getSelectedQuickModel();
+      const cliTool = document.getElementById('quickCliTool')?.value || 'gemini';
+      const key = document.getElementById('quickApiKey').value.trim();
+      const payload = {
+        provider: p,
+        model: model || currentConfig?.defaultModels?.[p] || '',
+        cliTool
+      };
+      if (p === 'gemini' && key) payload.geminiApiKey = key;
+      if (p === 'anthropic' && key) payload.anthropicApiKey = key;
+      if (p === 'openai' && key) payload.openaiApiKey = key;
+
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        if (!silent) showToast('Gagal menyimpan AI provider / API Key.');
+        return false;
+      }
+      document.getElementById('quickApiKey').value = '';
+      await loadConfig();
+      document.getElementById('quickProvider').value = p;
+      onQuickProviderChange();
+      if (!silent) showToast(`Provider ${p.toUpperCase()} (${model}) berhasil disimpan ke .env!`);
+      return true;
+    }
+
+    async function scanWebUrl() {
+      const url = document.getElementById('inTargetUrl').value.trim();
+      if (!url) return showToast('Masukkan URL website terlebih dahulu!');
+      let feature = document.getElementById('inFeature').value.trim();
+      if (!feature) {
+        try {
+          const u = new URL(url);
+          feature = (u.pathname.split('/').filter(Boolean).pop() || u.hostname.split('.')[0] || 'web-feature').toLowerCase();
+          document.getElementById('inFeature').value = feature;
+          autoFillReqKey();
+        } catch {
+          feature = 'web-feature';
+        }
+      }
+      const btn = document.getElementById('btnReconWeb');
+      const status = document.getElementById('reconStatus');
+      btn.disabled = true;
+      status.textContent = 'Memindai halaman & DOM (Live Web Recon)...';
+      try {
+        const res = await fetch('/api/recon/web', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, feature })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.textContent = 'Error: ' + data.error;
+          return;
+        }
+        lastUploadedReq = data.savedPath;
+        document.getElementById('inReqText').value = data.specMarkdown;
+        const s = data.summary;
+        status.textContent = `Selesai ✅ (${s.inputsCount} input, ${s.buttonsCount} tombol, ${s.apiCount} API, ${s.anomaliesCount} anomali → ${data.savedPath})`;
+        showToast('Live Web Recon selesai! Hasil scan masuk ke kotak Requirement.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function onProviderChange(resetModel = true) {
+      const p = document.getElementById('setProvider').value;
+      document.getElementById('baseUrlGroup').classList.toggle('hidden', p !== 'openai');
+      if (resetModel && currentConfig?.defaultModels?.[p]) {
+        document.getElementById('setModel').value = currentConfig.defaultModels[p];
+      }
+    }
+
+    async function saveSettings() {
+      const payload = {
+        provider: document.getElementById('setProvider').value,
+        model: document.getElementById('setModel').value.trim(),
+        baseUrl: document.getElementById('setBaseUrl').value.trim(),
+        studioPort: document.getElementById('setPort').value.trim(),
+        geminiApiKey: document.getElementById('setGeminiKey').value.trim(),
+        anthropicApiKey: document.getElementById('setAnthropicKey').value.trim(),
+        openaiApiKey: document.getElementById('setOpenaiKey').value.trim()
+      };
+      const res = await fetch('/api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) return showToast('Gagal menyimpan settings.');
+      document.getElementById('setGeminiKey').value = '';
+      document.getElementById('setAnthropicKey').value = '';
+      document.getElementById('setOpenaiKey').value = '';
+      await loadConfig();
+      showToast('Pengaturan AI & Port berhasil disimpan ke .env!');
+    }
+
+    async function loadDraftList() {
+      const res = await fetch('/api/drafts');
+      const data = await res.json();
+      const sel = document.getElementById('draftSelector');
+      const prev = currentDraft?.feature || sel.value;
+      sel.innerHTML = '<option value="">-- Pilih Draft Fitur --</option>';
+      for (const d of data.drafts || []) {
+        const opt = document.createElement('option');
+        opt.value = d.feature;
+        opt.textContent = `${d.feature} (${d.approved}/${d.total} Approved)`;
+        sel.appendChild(opt);
+      }
+      if (prev) sel.value = prev;
+    }
+
+    async function selectDraftFromDropdown() {
+      const f = document.getElementById('draftSelector').value;
+      if (!f) return;
+      const res = await fetch(`/api/drafts/${encodeURIComponent(f)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      currentDraft = data.draft;
+      renderReviewTab();
+      renderBuildTab();
+      switchTab('review');
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadRequirement() {
+      const file = document.getElementById('inReqFile').files[0];
+      if (!file) return;
+      const feature = document.getElementById('inFeature').value.trim() || file.name.replace(/\.[^.]+$/, '');
+      if (!document.getElementById('inFeature').value.trim()) {
+        document.getElementById('inFeature').value = feature;
+        autoFillReqKey();
+      }
+      document.getElementById('reqUploadStatus').textContent = 'Mengekstrak dokumen...';
+      const contentBase64 = await fileToBase64(file);
+      const res = await fetch('/api/requirements/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feature, filename: file.name, contentBase64 })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('reqUploadStatus').textContent = 'Error: ' + data.error;
+        return;
+      }
+      lastUploadedReq = data.savedPath;
+      document.getElementById('inReqText').value = data.extractedText;
+      document.getElementById('reqUploadStatus').textContent = `Tersimpan & diekstrak (${data.extractedText.length} karakter) ✅`;
+      showToast('Dokumen requirement berhasil diekstrak!');
+    }
+
+    async function uploadApk() {
+      const file = document.getElementById('inApkFile').files[0];
+      if (!file) return;
+      document.getElementById('apkStatus').textContent = 'Mengunggah ke apps/...';
+      const contentBase64 = await fileToBase64(file);
+      const res = await fetch('/api/apps/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentBase64 })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('apkStatus').textContent = 'Error: ' + data.error;
+        return;
+      }
+      lastUploadedApk = data.savedPath;
+      document.getElementById('apkStatus').textContent = `Tersimpan di ${data.savedPath} ✅`;
+      showToast('Build berhasil diupload ke apps/!');
+    }
+
+    async function generateScenarios() {
+      const feature = document.getElementById('inFeature').value.trim();
+      const platform = document.getElementById('inPlatform').value;
+      const targetUrl = document.getElementById('inTargetUrl').value.trim();
+      const requirementText = document.getElementById('inReqText').value.trim();
+      if (!feature) {
+        return showToast('Isi Nama Fitur terlebih dahulu!');
+      }
+      if (!requirementText && !(platform === 'web' && targetUrl)) {
+        return showToast('Isi Teks Requirement/PRD atau pilih Web dan masukkan URL untuk Auto-Scan!');
+      }
+      const chosenProvider = document.getElementById('quickProvider').value;
+      const chosenModel = getSelectedQuickModel();
+      const typedKey = document.getElementById('quickApiKey').value.trim();
+      if (typedKey || chosenProvider !== currentConfig?.provider || chosenModel !== currentConfig?.model) {
+        await saveQuickAiConfig(true);
+      }
+      const btn = document.getElementById('btnGenerate');
+      const spin = document.getElementById('genSpinner');
+      btn.disabled = true;
+      spin.textContent = !requirementText && targetUrl ? 'Memindai URL & memproses dengan AI...' : 'Memproses dengan AI...';
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            feature,
+            reqKey: document.getElementById('inReqKey').value.trim() || `REQ-${feature.toUpperCase()}`,
+            platform,
+            inDevelopment: document.getElementById('inInDev').checked,
+            targetUrl,
+            apkFile: lastUploadedApk,
+            sourceFile: lastUploadedReq,
+            provider: chosenProvider,
+            model: chosenModel,
+            cliTool: document.getElementById('quickCliTool')?.value || 'gemini',
+            requirementText
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('Error: ' + (data.error || 'Gagal generate'));
+          return;
+        }
+        if (data.mode === 'manual') {
+          document.getElementById('bridgePromptBox').value = data.prompt;
+          document.getElementById('manualBridgeCard').classList.remove('hidden');
+          showToast('Mode Chat Bridge aktif! Copy prompt ke AI pilihanmu lalu paste JSON-nya.');
+        } else {
+          currentDraft = data.draft;
+          await loadDraftList();
+          renderReviewTab();
+          switchTab('review');
+          showToast(`Berhasil generate ${currentDraft.scenarios.length} skenario mentah!`);
+        }
+      } finally {
+        btn.disabled = false;
+        spin.textContent = '';
+      }
+    }
+
+    function copyBridgePrompt() {
+      navigator.clipboard.writeText(document.getElementById('bridgePromptBox').value);
+      showToast('Prompt berhasil di-copy! Paste ke Claude / ChatGPT / Gemini / Antigravity.');
+    }
+
+    async function importBridgeJson() {
+      const feature = document.getElementById('inFeature').value.trim();
+      const rawJson = document.getElementById('bridgeJsonInput').value.trim();
+      if (!feature || !rawJson) return showToast('Pastikan Nama Fitur & JSON hasil AI sudah diisi.');
+      const res = await fetch(`/api/drafts/${encodeURIComponent(feature)}/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawJson,
+          reqKey: document.getElementById('inReqKey').value.trim(),
+          platform: document.getElementById('inPlatform').value,
+          inDevelopment: document.getElementById('inInDev').checked,
+          requirementText: document.getElementById('inReqText').value.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error import JSON: ' + data.error);
+      currentDraft = data.draft;
+      await loadDraftList();
+      renderReviewTab();
+      switchTab('review');
+      showToast(`Berhasil import ${currentDraft.scenarios.length} skenario ke Review Queue!`);
+    }
+
+    function setFilter(f, btn) {
+      currentFilter = f;
+      document.querySelectorAll('#filterBar .filter-pill').forEach(p => p.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderScenarioCards();
+    }
+
+    function renderReviewTab() {
+      const hasDraft = Boolean(currentDraft);
+      document.getElementById('reviewEmpty').classList.toggle('hidden', hasDraft);
+      document.getElementById('reviewContent').classList.toggle('hidden', !hasDraft);
+      if (!hasDraft) return;
+
+      const sc = currentDraft.scenarios || [];
+      document.getElementById('kpiTotal').textContent = sc.length;
+      document.getElementById('kpiApproved').textContent = sc.filter(s => s.status === 'APPROVED').length;
+      document.getElementById('kpiPending').textContent = sc.filter(s => s.status === 'PENDING').length;
+      document.getElementById('kpiRejected').textContent = sc.filter(s => s.status === 'REJECTED').length;
+      document.getElementById('kpiOq').textContent = (currentDraft.openQuestions || []).length;
+
+      // Render Open Questions
+      const oqs = currentDraft.openQuestions || [];
+      document.getElementById('oqSection').classList.toggle('hidden', oqs.length === 0);
+      document.getElementById('oqList').innerHTML = oqs.map(oq => `
+        <div style="border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; background:var(--bg);">
+          <div class="row-between" style="margin-bottom:6px;">
+            <strong>${oq.id} ${oq.blocking ? '<span class="pill red">Blocking</span>' : '<span class="pill">Info</span>'}</strong>
+            <button class="btn sm" onclick="answerOq('${oq.id}', ${JSON.stringify(oq.recommended).replace(/"/g, '&quot;')})">Pakai Recommended</button>
+          </div>
+          <div style="font-size:13.5px; margin-bottom:6px;">${escapeHtml(oq.question)}</div>
+          <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">Recommended: ${escapeHtml(oq.recommended)}</div>
+          <div class="row">
+            <input type="text" id="oq-input-${oq.id}" value="${escapeHtml(oq.answer || '')}" placeholder="Keputusan PM / Dev..." style="flex:1;" />
+            <button class="btn sm primary" onclick="answerOq('${oq.id}', document.getElementById('oq-input-${oq.id}').value)">Simpan</button>
+          </div>
+        </div>
+      `).join('');
+
+      renderScenarioCards();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderScenarioCards() {
+      if (!currentDraft) return;
+      const list = (currentDraft.scenarios || []).filter(s => {
+        if (currentFilter === 'ALL') return true;
+        if (['PENDING', 'APPROVED', 'REJECTED'].includes(currentFilter)) return s.status === currentFilter;
+        return s.bucket === currentFilter;
+      });
+      const container = document.getElementById('scenarioList');
+      if (list.length === 0) {
+        container.innerHTML = '<div class="card"><p class="sub" style="margin:0;">Tidak ada skenario pada filter ini.</p></div>';
+        return;
+      }
+      container.innerHTML = list.map(s => {
+        const bucketClass = s.bucket === 'Positive' ? 'green' : s.bucket === 'Negative' ? 'red' : 'amber';
+        const statusClass = s.status === 'APPROVED' ? 'green' : s.status === 'REJECTED' ? 'red' : 'amber';
+        return `
+          <div class="scenario-card ${s.status}">
+            <div class="row-between" style="margin-bottom:8px;">
+              <div class="row">
+                <strong>${escapeHtml(s.id)}</strong>
+                <span class="pill ${bucketClass}">${s.bucket}</span>
+                <span class="pill">@${s.priority}</span>
+                <span class="pill">${s.disposition}</span>
+                <span class="pill">${s.acRef}</span>
+                <span class="pill ${statusClass}">${s.status}</span>
+              </div>
+              <div class="row">
+                <button class="btn sm green" onclick="reviewScenario('${s.id}', 'APPROVED')">✅ Approve</button>
+                <button class="btn sm red" onclick="rejectScenario('${s.id}')">❌ Reject</button>
+              </div>
+            </div>
+            <div style="font-size:15px; font-weight:600; margin-bottom:6px;">${escapeHtml(s.title)}</div>
+            <div class="steps-box">
+              ${(s.given || []).map((g, i) => `<div><span class="kw">${i === 0 ? 'Given' : 'And'}</span> ${escapeHtml(g)}</div>`).join('')}
+              ${(s.when || []).map((w, i) => `<div><span class="kw">${i === 0 ? 'When' : 'And'}</span> ${escapeHtml(w)}</div>`).join('')}
+              ${(s.then || []).map((t, i) => `<div><span class="kw">${i === 0 ? 'Then' : 'And'}</span> ${escapeHtml(t)}</div>`).join('')}
+            </div>
+            ${s.contracts && s.contracts.length ? `<div style="font-size:12px; color:var(--muted);">UI Contracts: ${s.contracts.map(c => `<code>${escapeHtml(c)}</code>`).join(' ')}</div>` : ''}
+            ${s.rejectReason ? `<div style="font-size:12px; color:#fca5a5; margin-top:6px;">Alasan Reject: ${escapeHtml(s.rejectReason)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function reviewScenario(scenarioId, status, rejectReason = '') {
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update', scenarioId, status, rejectReason })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error: ' + data.error);
+      currentDraft = data.draft;
+      renderReviewTab();
+      loadDraftList();
+    }
+
+    function rejectScenario(scenarioId) {
+      const reason = window.prompt('Alasan reject (opsional — akan dicatat di Dropped Scenarios):', 'Out of scope') ?? '';
+      reviewScenario(scenarioId, 'REJECTED', reason);
+    }
+
+    function toggleAddScenarioForm() {
+      document.getElementById('addScenarioCard').classList.toggle('hidden');
+    }
+
+    async function submitManualScenario(force = false) {
+      if (!currentDraft) return;
+      const title = document.getElementById('addTitle').value.trim();
+      if (!title) return showToast('Judul skenario wajib diisi!');
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add',
+          force,
+          title,
+          bucket: document.getElementById('addBucket').value,
+          priority: document.getElementById('addPriority').value,
+          acRef: document.getElementById('addAcRef').value.trim() || 'AC-01',
+          contracts: document.getElementById('addContracts').value.trim(),
+          given: document.getElementById('addGiven').value.trim(),
+          when: document.getElementById('addWhen').value.trim(),
+          then: document.getElementById('addThen').value.trim()
+        })
+      });
+      const data = await res.json();
+      if (res.status === 409) {
+        const ok = window.confirm(`${data.error}\n\nTetap tambahkan skenario ini?`);
+        if (ok) return submitManualScenario(true);
+        return;
+      }
+      if (!res.ok) return showToast('Gagal menambah skenario: ' + data.error);
+      currentDraft = data.draft;
+      document.getElementById('addTitle').value = '';
+      document.getElementById('addGiven').value = '';
+      document.getElementById('addWhen').value = '';
+      document.getElementById('addThen').value = '';
+      document.getElementById('addContracts').value = '';
+      document.getElementById('addScenarioCard').classList.add('hidden');
+      renderReviewTab();
+      loadDraftList();
+      showToast('Skenario baru berhasil ditambahkan & di-Approve!');
+    }
+
+    async function uploadAndMergeTestFile() {
+      const inp = document.getElementById('mergeTestFile');
+      const file = inp.files[0];
+      if (!file || !currentDraft) return;
+      showToast(`Memproses & mengecek duplikat dari ${file.name}...`);
+      try {
+        const contentBase64 = await fileToBase64(file);
+        const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/merge-file`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename: file.name, contentBase64 })
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast('Gagal gabung file: ' + (data.error || res.statusText));
+        currentDraft = data.draft;
+        const r = data.report;
+        const box = document.getElementById('mergeReportBox');
+        box.classList.remove('hidden');
+        document.getElementById('mergeReportTitle').textContent = `📤 Hasil Import "${file.name}" (${r.totalParsed} terbaca)`;
+        const dupHtml = r.duplicates.length
+          ? `<div style="margin-top:8px; color:var(--amber);"><strong>⏭️ ${r.duplicates.length} Duplikat Dilewati:</strong><ul style="margin:4px 0 0 18px; padding:0;">${r.duplicates.map(d => `<li>"${escapeHtml(d.incomingTitle)}" ≈ sudah ada ("${escapeHtml(d.matchedExistingTitle)}", ${d.similarity}%)</li>`).join('')}</ul></div>`
+          : '';
+        document.getElementById('mergeReportBody').innerHTML =
+          `<div style="color:var(--green);"><strong>✅ ${r.added.length} skenario baru ditambahkan</strong> (status Pending — siap direview / Approve All).</div>${dupHtml}`;
+        renderReviewTab();
+        loadDraftList();
+        showToast(`Import selesai: +${r.added.length} baru, ${r.duplicates.length} duplikat dilewati.`);
+      } finally {
+        inp.value = '';
+      }
+    }
+
+    async function bulkReview(action) {
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error: ' + data.error);
+      currentDraft = data.draft;
+      renderReviewTab();
+      loadDraftList();
+      showToast(action === 'approve_all' ? 'Semua skenario Pending berhasil di-Approve!' : 'Status semua skenario di-reset.');
+    }
+
+    async function answerOq(oqId, answer) {
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'answer_oq', oqId, answer })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error: ' + data.error);
+      currentDraft = data.draft;
+      renderReviewTab();
+      showToast(`Jawaban ${oqId} tersimpan!`);
+    }
+
+    async function renderBuildTab() {
+      const hasDraft = Boolean(currentDraft);
+      document.getElementById('buildEmpty').classList.toggle('hidden', hasDraft);
+      document.getElementById('buildContent').classList.toggle('hidden', !hasDraft);
+      if (!hasDraft) return;
+
+      const approvedCount = (currentDraft.scenarios || []).filter(s => s.status === 'APPROVED').length;
+      document.getElementById('btnBuildSuite').textContent = `🚀 Build Test Suite (${approvedCount} Approved)`;
+      document.getElementById('btnBuildSuite').disabled = approvedCount === 0;
+
+      const isBuilt = Boolean(currentDraft.lastBuiltAt);
+      const btnPromote = document.getElementById('btnPromoteSuite');
+      const btnGoRun = document.getElementById('btnGoToRunTab');
+      btnPromote.disabled = !isBuilt;
+
+      try {
+        const featRes = await fetch('/api/features');
+        const featData = await featRes.json();
+        const isPromoted = (featData.modules || []).includes(currentDraft.feature);
+        btnGoRun.disabled = !isPromoted;
+        btnGoRun.title = isPromoted
+          ? 'Buka Tab Run Test & Allure Viewer'
+          : 'Klik Promote ke features/ terlebih dahulu';
+      } catch {
+        btnGoRun.disabled = true;
+      }
+
+      if (currentDraft.lastCheckOutput) {
+        document.getElementById('buildResultBox').classList.remove('hidden');
+        const badge = document.getElementById('checkBadge');
+        badge.className = 'pill ' + (currentDraft.lastCheckPassed ? 'green' : 'red');
+        badge.textContent = currentDraft.lastCheckPassed ? 'check:generated PASSED ✅' : 'check:generated FAILED ❌';
+        document.getElementById('checkOutputPre').textContent = currentDraft.lastCheckOutput;
+      } else {
+        document.getElementById('buildResultBox').classList.add('hidden');
+      }
+
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/contracts`);
+      const data = await res.json();
+      currentContracts = data.contracts || [];
+      const wrap = document.getElementById('contractsTableWrap');
+      if (currentContracts.length === 0) {
+        wrap.innerHTML = '<p class="sub" style="margin:0;">Belum ada UI contract tercatat pada skenario yang dipilih.</p>';
+      } else {
+        wrap.innerHTML = `
+          <table>
+            <thead>
+              <tr><th>Contract ID</th><th>Getter</th><th>Web</th><th>Android</th><th>iOS</th></tr>
+            </thead>
+            <tbody>
+              ${currentContracts.map(c => `
+                <tr>
+                  <td><code>${escapeHtml(c.contractId)}</code></td>
+                  <td><code>${escapeHtml(c.getter)}</code></td>
+                  <td><code>${escapeHtml(c.webAttr)}</code></td>
+                  <td><code>${escapeHtml(c.androidAttr)}</code></td>
+                  <td><code>${escapeHtml(c.iosAttr)}</code></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    async function buildSuite() {
+      const btn = document.getElementById('btnBuildSuite');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/build`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) return showToast('Build gagal: ' + data.error);
+        currentDraft = data.draft;
+        document.getElementById('buildFilesText').textContent = 'Output: ' + (data.files || []).join(', ');
+        renderBuildTab();
+        showToast(data.checkPassed ? 'Test suite berhasil di-build & PASSED check:generated!' : 'Test suite di-build dengan peringatan.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function copyContractsForDev() {
+      if (!currentContracts.length) return showToast('Belum ada UI contract untuk di-copy.');
+      const lines = [
+        `📋 Developer Testability Request — Feature: ${currentDraft.feature}`,
+        `Mohon tambahkan identifier berikut agar skrip automation siap jalan begitu build tersedia:`,
+        ''
+      ];
+      for (const c of currentContracts) {
+        lines.push(`• ${c.getter} (${c.contractId})`);
+        lines.push(`  - Web:     ${c.webAttr}`);
+        lines.push(`  - Android: ${c.androidAttr}`);
+        lines.push(`  - iOS:     ${c.iosAttr}`);
+      }
+      navigator.clipboard.writeText(lines.join('\n'));
+      showToast('Checklist UI Contract berhasil di-copy untuk Slack / Jira Developer!');
+    }
+
+    async function exportDocs() {
+      const res = await fetch('/api/docs/export', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return showToast('Gagal export docs: ' + data.error);
+      showToast('Docs berhasil disinkronkan ke docs/test-cases.xlsx & CSV!');
+    }
+
+    async function promoteSuite() {
+      if (!currentDraft) return;
+      const btn = document.getElementById('btnPromoteSuite');
+      btn.disabled = true;
+      btn.textContent = '⏳ Mempromosikan...';
+      try {
+        const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/promote`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('Promote gagal: ' + (data.error || res.statusText));
+          return;
+        }
+        document.getElementById('promoteResultBox').classList.remove('hidden');
+        const allOk = data.lintPassed && data.typecheckPassed && data.docsGenerated;
+        const badge = document.getElementById('promoteBadge');
+        badge.className = 'pill ' + (allOk ? 'green' : 'amber');
+        badge.textContent = allOk ? 'Promoted & All Checks PASSED ✅' : 'Promoted (Cek Log Validasi ⚠️)';
+        document.getElementById('promoteScriptText').textContent = `Script baru: npm run ${data.npmScript}`;
+        document.getElementById('promoteOutputPre').textContent = data.output || '';
+        const btnGoRun = document.getElementById('btnGoToRunTab');
+        btnGoRun.disabled = false;
+        btnGoRun.title = 'Buka Tab Run Test & Allure Viewer';
+        showToast(`Fitur "${currentDraft.feature}" berhasil dipromosikan ke features/!`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🚀 Promote ke features/';
+      }
+    }
+
+    let runPollTimer = null;
+    let allureItemsCache = [];
+    let allureFilter = 'ALL';
+
+    async function loadPromotedFeatures() {
+      const res = await fetch('/api/features');
+      const data = await res.json();
+      const sel = document.getElementById('runModule');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">Semua Modul</option>';
+      for (const m of data.modules || []) {
+        const opt = document.createElement('option');
+        opt.value = m;
+        opt.textContent = m;
+        sel.appendChild(opt);
+      }
+      if (prev && (data.modules || []).includes(prev)) sel.value = prev;
+      else if (currentDraft && (data.modules || []).includes(currentDraft.feature)) sel.value = currentDraft.feature;
+      await updateMatchedScenarioCount();
+    }
+
+    async function updateMatchedScenarioCount() {
+      const platform = document.getElementById('runPlatform').value;
+      const mod = document.getElementById('runModule').value;
+      const tagFilter = document.getElementById('runTagFilter').value;
+      const badge = document.getElementById('matchedCountBadge');
+      try {
+        const q = new URLSearchParams({ platform, module: mod, tagFilter });
+        const res = await fetch(`/api/features/count?${q.toString()}`);
+        const data = await res.json();
+        const sc = data.matchedScenarios || 0;
+        const rows = data.matchedRows || 0;
+        if (sc === 0) {
+          badge.className = 'pill amber';
+          badge.textContent = '⚠️ 0 test case cocok untuk filter ini';
+        } else {
+          badge.className = 'pill green';
+          badge.textContent = rows > sc
+            ? `🎯 ${sc} skenario (${rows} baris Examples) siap dijalankan`
+            : `🎯 ${sc} test case siap dijalankan`;
+        }
+      } catch {
+        badge.className = 'pill';
+        badge.textContent = 'Gagal menghitung test case';
+      }
+    }
+
+    async function startTestRun() {
+      const res = await fetch('/api/run/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platform: document.getElementById('runPlatform').value,
+          module: document.getElementById('runModule').value,
+          tagFilter: document.getElementById('runTagFilter').value,
+          headless: document.getElementById('runHeadless').checked
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Gagal menjalankan test: ' + data.error);
+      showToast('Test sedang dijalankan...');
+      pollRunStatus();
+    }
+
+    async function stopTestRun() {
+      await fetch('/api/run/stop', { method: 'POST' });
+      showToast('Menghentikan test...');
+    }
+
+    async function openFullAllureReport() {
+      showToast('Men-generate & membuka Full Allure Report di browser...');
+      const res = await fetch('/api/allure/open', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) return showToast('Gagal membuka Allure Report: ' + (data.error || res.statusText));
+      showToast('Allure Report dibuka di tab browser baru!');
+    }
+
+    async function pollRunStatus() {
+      clearTimeout(runPollTimer);
+      const res = await fetch('/api/run/status');
+      const data = await res.json();
+      const badge = document.getElementById('runStatusBadge');
+      const logsEl = document.getElementById('runLogsPre');
+      document.getElementById('btnStartRun').disabled = data.running;
+      document.getElementById('btnStopRun').classList.toggle('hidden', !data.running);
+
+      if (data.logs) {
+        logsEl.textContent = data.logs;
+        logsEl.scrollTop = logsEl.scrollHeight;
+      }
+
+      if (data.running) {
+        badge.className = 'pill amber';
+        badge.textContent = 'Running... ⏳';
+        runPollTimer = setTimeout(pollRunStatus, 1500);
+      } else if (data.finishedAt) {
+        badge.className = data.exitCode === 0 ? 'pill green' : 'pill red';
+        badge.textContent = data.exitCode === 0 ? 'Finished (PASSED ✅)' : `Finished (Exit ${data.exitCode})`;
+        loadAllureSummary();
+      } else {
+        badge.className = 'pill';
+        badge.textContent = 'Idle';
+      }
+    }
+
+    async function loadAllureSummary() {
+      const res = await fetch('/api/allure/summary');
+      const data = await res.json();
+      document.getElementById('alTotal').textContent = data.counts.total;
+      document.getElementById('alPassed').textContent = data.counts.passed;
+      document.getElementById('alFailed').textContent = data.counts.failed;
+      document.getElementById('alBroken').textContent = data.counts.broken;
+      allureItemsCache = data.items || [];
+      renderAllureList();
+    }
+
+    function setAllureFilter(f, btn) {
+      allureFilter = f;
+      document.querySelectorAll('#allureFilterBar .filter-pill').forEach(p => p.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderAllureList();
+    }
+
+    function renderAllureList() {
+      const container = document.getElementById('allureList');
+      const list = allureItemsCache.filter(it => {
+        if (allureFilter === 'ALL') return true;
+        if (allureFilter === 'ISSUES') return it.status === 'failed' || it.status === 'broken';
+        return it.status === 'passed';
+      });
+      if (list.length === 0) {
+        container.innerHTML = '<p class="sub" style="margin:0;">Belum ada hasil Allure untuk filter ini. Jalankan test terlebih dahulu.</p>';
+        return;
+      }
+      container.innerHTML = list.map(it => {
+        const cls = it.status === 'passed' ? 'green' : it.status === 'failed' ? 'red' : 'amber';
+        return `
+          <div class="scenario-card ${it.status === 'passed' ? 'APPROVED' : it.status === 'failed' ? 'REJECTED' : 'PENDING'}">
+            <div class="row-between" style="margin-bottom:6px;">
+              <strong>${escapeHtml(it.name)}</strong>
+              <div class="row">
+                ${it.feature ? `<span class="pill">${escapeHtml(it.feature)}</span>` : ''}
+                <span class="pill ${cls}">${it.status.toUpperCase()}</span>
+                <span style="font-size:12px; color:var(--muted);">${(it.durationMs / 1000).toFixed(1)}s</span>
+              </div>
+            </div>
+            ${it.failedStep ? `<div style="font-size:12.5px; color:#fca5a5; margin-bottom:6px;">Step gagal: <code>${escapeHtml(it.failedStep)}</code></div>` : ''}
+            ${it.errorMessage ? `<pre style="margin:6px 0; font-size:11.5px;">${escapeHtml(it.errorMessage)}</pre>` : ''}
+            ${it.screenshot ? `<div style="margin-top:8px;"><a href="/api/allure/attachment/${encodeURIComponent(it.screenshot)}" target="_blank"><img src="/api/allure/attachment/${encodeURIComponent(it.screenshot)}" alt="Failure screenshot" style="max-width:340px; border-radius:8px; border:1px solid var(--border);" /></a></div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Init
+    loadConfig();
+    loadDraftList();
+    toggleTargetFields();
+  </script>
+</body>
+</html>
