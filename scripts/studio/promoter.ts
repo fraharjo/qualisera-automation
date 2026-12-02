@@ -73,6 +73,61 @@ function wirePackageScript(rootDir: string, feature: string, platform: TargetPla
   return scriptKey;
 }
 
+function stripDuplicateStepBlocks(
+  stepsContent: string,
+  duplicateSteps: Array<{ step: string; files: string[] }>
+): { content: string; reused: Array<{ step: string; fromFile: string }> } {
+  let content = stepsContent;
+  const reused: Array<{ step: string; fromFile: string }> = [];
+
+  for (const dup of duplicateSteps) {
+    const existingFile = dup.files.find((f) => !f.startsWith('generated/') && !f.startsWith('generated\\'));
+    if (!existingFile) continue;
+
+    // Locate Given/When/Then(<quote><pattern><quote>, ...) and remove up to matching ");"
+    const re = /\b(?:Given|When|Then)\(\s*(['"])((?:\\.|(?!\1).)+)\1/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(content)) !== null) {
+      if (m[2] !== dup.step) continue;
+      const startIdx = m.index;
+      // Walk forward to find matching closing ");" using parenthesis depth
+      let depth = 0;
+      let inStr: string | null = null;
+      let endIdx = -1;
+      for (let i = startIdx; i < content.length; i++) {
+        const ch = content[i];
+        if (inStr) {
+          if (ch === '\\') {
+            i++;
+            continue;
+          }
+          if (ch === inStr) inStr = null;
+          continue;
+        }
+        if (ch === "'" || ch === '"' || ch === '`') {
+          inStr = ch;
+        } else if (ch === '(') {
+          depth++;
+        } else if (ch === ')') {
+          depth--;
+          if (depth === 0) {
+            endIdx = content[i + 1] === ';' ? i + 2 : i + 1;
+            break;
+          }
+        }
+      }
+      if (endIdx > startIdx) {
+        const comment = `// Reused existing Cucumber step from ${existingFile}: "${dup.step}"`;
+        content = content.slice(0, startIdx) + comment + content.slice(endIdx);
+        reused.push({ step: dup.step, fromFile: existingFile });
+        break;
+      }
+    }
+  }
+
+  return { content, reused };
+}
+
 function runCmdSafe(rootDir: string, cmd: string): { ok: boolean; out: string } {
   try {
     const out = execSync(cmd, { cwd: rootDir, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -124,6 +179,11 @@ export function previewPromoteDiff(rootDir: string, feature: string, platform: T
   const unresolvedContracts = (screenText.match(/\.contract\(/g) || []).length;
 
   const warnings: string[] = [];
+  if (duplicateSteps.length > 0) {
+    warnings.push(
+      `${duplicateSteps.length} step sudah ada di modul lain dan akan otomatis di-reuse saat Promote agar tidak bentrok di Cucumber.`
+    );
+  }
   if (unresolvedContracts > 0) {
     warnings.push(`${unresolvedContracts} elemen masih memakai Smart Contract (this.contract) — pastikan ID sudah dipasang di build sebelum eksekusi.`);
   }
@@ -134,7 +194,7 @@ export function previewPromoteDiff(rootDir: string, feature: string, platform: T
   return {
     feature,
     platform,
-    ready: duplicateSteps.length === 0,
+    ready: true,
     files,
     packageScript: {
       key: scriptKey,
@@ -157,12 +217,8 @@ export function promoteFeatureSuite(rootDir: string, feature: string, platform: 
     throw new Error(`Draft belum lengkap di generated/${feature}/. Klik "Build Test Suite" terlebih dahulu.`);
   }
 
-  // 1. Audit duplicate Cucumber step definitions before promoting
+  // 1. Audit duplicate Cucumber step definitions and auto-reuse existing cross-module steps
   const duplicateSteps = auditDuplicateSteps(rootDir, srcSteps, feature);
-  if (duplicateSteps.length > 0) {
-    const preview = duplicateSteps.map((d) => `"${d.step}" (${d.files.join(', ')})`).join('; ');
-    throw new Error(`Ditemukan ${duplicateSteps.length} duplikat step Cucumber lintas modul: ${preview}`);
-  }
 
   // 2. Copy & rewrite relative imports into features/<feature>/
   const destFeaturesDir = path.join(rootDir, 'features', feature, 'features');
@@ -183,11 +239,21 @@ export function promoteFeatureSuite(rootDir: string, feature: string, platform: 
     .replace(/\.\.\/\.\.\/shared\//g, '../../../shared/');
   fs.writeFileSync(destScreen, screenContent, 'utf-8');
 
-  const stepsContent = fs
+  let stepsContent = fs
     .readFileSync(srcSteps, 'utf-8')
     .replace(new RegExp(`\\./${feature}\\.screen`, 'g'), `../pages/${feature}.screen`)
     .replace(/\.\.\/\.\.\/shared\//g, '../../../shared/');
+
+  const { content: dedupedSteps, reused } = stripDuplicateStepBlocks(stepsContent, duplicateSteps);
+  stepsContent = dedupedSteps;
   fs.writeFileSync(destSteps, stepsContent, 'utf-8');
+
+  // Re-verify no duplicate steps remain after auto-reuse
+  const remainingDuplicates = auditDuplicateSteps(rootDir, destSteps, feature);
+  if (remainingDuplicates.length > 0) {
+    const preview = remainingDuplicates.map((d) => `"${d.step}" (${d.files.join(', ')})`).join('; ');
+    throw new Error(`Ditemukan ${remainingDuplicates.length} duplikat step Cucumber lintas modul: ${preview}`);
+  }
 
   // 3. Wire package.json script
   const npmScript = wirePackageScript(rootDir, feature, platform);
@@ -197,7 +263,17 @@ export function promoteFeatureSuite(rootDir: string, feature: string, platform: 
   const tscRes = runCmdSafe(rootDir, 'npx tsc --noEmit');
   const docsRes = runCmdSafe(rootDir, 'npx ts-node scripts/generate-docs.ts');
 
+  const reusedSection =
+    reused.length > 0
+      ? [
+          `=== Auto-Reused Steps (${reused.length}) ===`,
+          ...reused.map((r) => `♻️ "${r.step}" → reused from ${r.fromFile}`),
+          ''
+        ]
+      : [];
+
   const combinedOutput = [
+    ...reusedSection,
     `=== lint:tags (${lintRes.ok ? 'PASS' : 'FAIL'}) ===`,
     lintRes.out,
     `\n=== typecheck (${tscRes.ok ? 'PASS' : 'FAIL'}) ===`,

@@ -1,8 +1,9 @@
 import { execFileSync, spawn } from 'child_process';
 import { AiProviderConfig, DraftScenario, LocalCliTool, OpenQuestion, StudioDraft, TargetPlatform } from './types';
 import { generateWithRetry } from './validator';
+import { loadTestGeneratorSkillRules } from './skill-loader';
 
-export const PROMPT_VERSION = 'v2.0';
+export const PROMPT_VERSION = 'v2.1-skill';
 
 export interface GenerateInput {
   feature: string;
@@ -197,9 +198,11 @@ export function buildGenerationPrompt(input: GenerateInput): string {
       ? `Target live/staging URL: ${input.targetUrl}`
       : `Target platform: ${input.platform}`;
 
+  const skillRules = loadTestGeneratorSkillRules();
+
   return [
     `You are a Principal QA Engineer following the Qualisera Test Generator (ISTQB / ISO 29119) standard.`,
-    `Analyze the requirement below and output ONLY a valid JSON object (no markdown commentary outside JSON).`,
+    `Follow the authoritative SKILL.md rules below to maximize test coverage, precision, and requirement traceability, then output ONLY a valid JSON object (no markdown commentary outside JSON).`,
     ``,
     `CONTEXT:`,
     `- Feature slug: ${input.feature}`,
@@ -211,14 +214,24 @@ export function buildGenerationPrompt(input: GenerateInput): string {
     `"""`,
     input.requirementText.trim(),
     `"""`,
+    ...(skillRules
+      ? [
+          ``,
+          `AUTHORITATIVE QUALISERA SKILL RULES (synced from .agents/skills/qualisera-test-generator/SKILL.md):`,
+          `"""`,
+          skillRules,
+          `"""`
+        ]
+      : []),
     ``,
-    `RULES:`,
-    `1. Cover Positive, Negative, and Edge cases using ISTQB techniques (EP, BVA, Decision Table, State Transition, Error Guessing, Security input safety).`,
-    `2. Every "then" assertion MUST be concrete, deterministic, and measurable (never vague phrases like "handled safely" or "as expected").`,
-    `3. Write scenario titles and Given/When/Then steps in the same language as the requirement text.`,
-    `4. Map each scenario to an AC ID ("AC-01", "AC-02", ...) from the requirement, or "derived" (max 5 derived scenarios total) for high-risk non-functional checks.`,
-    `5. Flag any ambiguities, missing limits, or unconfirmed backend rules in "openQuestions".`,
-    `6. For each UI scenario, include semantic kebab-case UI element contract IDs in "contracts" (e.g. "${input.feature}-submit-btn") so developers can add data-testid / accessibilityId early.`,
+    `STUDIO OUTPUT RULES (MUST OVERRIDE ANY MARKDOWN/FILE OUTPUT INSTRUCTIONS ABOVE):`,
+    `1. Do NOT ask to pause or write markdown/files. Return ONLY the single valid JSON object matching the schema below.`,
+    `2. Enumerate thorough Positive, Negative, and Edge/BVA/Security scenarios per AC following Phase 3 & Phase 4 above (do not artificially cap coverage; cover every AC thoroughly while keeping @derived <= 5).`,
+    `3. Every "then" assertion MUST be concrete, deterministic, and measurable (never vague phrases like "handled safely" or "as expected").`,
+    `4. Write scenario titles and Given/When/Then steps in the same language as the requirement text.`,
+    `5. Map each scenario to an AC ID ("AC-01", "AC-02", ...) from the requirement, or "derived" (max 5 derived scenarios total) for high-risk non-functional checks.`,
+    `6. Flag any ambiguities, missing limits, or unconfirmed backend rules in "openQuestions" and link impacted scenarios via "clarificationIds".`,
+    `7. For each UI scenario, include semantic kebab-case UI element contract IDs in "contracts" (e.g. "${input.feature}-submit-btn") so developers can add data-testid / accessibilityId early.`,
     ``,
     `REQUIRED JSON SCHEMA:`,
     `{`,

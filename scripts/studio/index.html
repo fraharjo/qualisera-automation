@@ -228,6 +228,7 @@
         <option value="">-- Pilih Draft Fitur --</option>
       </select>
       <span id="providerBadge" class="pill purple">AI: loading...</span>
+      <button type="button" class="btn sm" onclick="togglePortModal()" title="Pengaturan Port Studio &amp; Status .env">⚙️</button>
     </div>
   </header>
 
@@ -236,7 +237,6 @@
     <button class="tab-btn" data-tab="review" onclick="switchTab('review')">2. Review Queue (Approve / Reject)</button>
     <button class="tab-btn" data-tab="build" onclick="switchTab('build')">3. Build, Contracts &amp; Promote</button>
     <button class="tab-btn" data-tab="run" onclick="switchTab('run')">4. Run Test &amp; Allure Viewer</button>
-    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings')">5. AI &amp; Port Settings</button>
   </nav>
 
   <main>
@@ -285,6 +285,11 @@
             <input id="quickCliModelCustom" type="text" class="hidden" placeholder="Ketik nama model CLI custom..." style="margin-top:6px;" />
             <div id="quickCliHint" style="font-size:11.5px; color:var(--muted); margin-top:5px;"></div>
           </div>
+        </div>
+
+        <div id="quickBaseUrlWrap" class="hidden" style="margin-bottom:10px;">
+          <label for="quickBaseUrl">Custom Base URL (OpenAI / OpenRouter / DeepSeek / Ollama)</label>
+          <input id="quickBaseUrl" type="url" placeholder="https://api.openai.com/v1 (atau http://localhost:11434/v1 untuk Ollama)" />
         </div>
 
         <div id="quickApiKeyWrap" style="margin-bottom:4px;">
@@ -669,60 +674,33 @@
       </div>
     </section>
 
-    <!-- TAB 5: SETTINGS -->
-    <section id="tab-settings" class="tab-panel">
-      <div class="card">
-        <h2>⚙️ Pengaturan Multi-AI Provider &amp; Port Studio</h2>
-        <p class="sub">Pilih provider AI yang kamu punya (Gemini, Claude, OpenAI/OpenRouter/Ollama lokal) atau gunakan mode <strong>Zero-API-Key Chat Bridge</strong>. Key disimpan di file <code>.env</code> lokal dan tidak pernah ditampilkan kembali.</p>
-
-        <div class="grid-2" style="margin-bottom:14px;">
-          <div>
-            <label for="setProvider">AI Provider Aktif</label>
-            <select id="setProvider" onchange="onProviderChange()">
-              <option value="cli">Local AI CLI (Gemini CLI / Claude Code / Codex CLI)</option>
-              <option value="manual">Zero-API-Key (Chat Bridge — Claude/ChatGPT/Gemini/Antigravity)</option>
-              <option value="gemini">Google Gemini API</option>
-              <option value="anthropic">Anthropic Claude API</option>
-              <option value="openai">OpenAI-Compatible (OpenAI / OpenRouter / DeepSeek / Groq / Ollama)</option>
-            </select>
-          </div>
-          <div>
-            <label for="setModel">Model Name</label>
-            <input id="setModel" type="text" placeholder="gemini-2.5-flash / claude-sonnet-4-20250514 / gpt-4o-mini" />
-          </div>
-        </div>
-
-        <div id="baseUrlGroup" class="hidden" style="margin-bottom:14px;">
-          <label for="setBaseUrl">Custom Base URL (OpenAI / OpenRouter / Ollama)</label>
-          <input id="setBaseUrl" type="url" placeholder="https://api.openai.com/v1 atau http://localhost:11434/v1" />
-        </div>
-
-        <div class="grid-2" style="margin-bottom:14px;">
-          <div>
-            <label for="setGeminiKey">GEMINI_API_KEY <span id="keyStatusGemini"></span></label>
-            <input id="setGeminiKey" type="password" placeholder="Isi hanya jika ingin set/ganti key..." />
-          </div>
-          <div>
-            <label for="setAnthropicKey">ANTHROPIC_API_KEY <span id="keyStatusAnthropic"></span></label>
-            <input id="setAnthropicKey" type="password" placeholder="Isi hanya jika ingin set/ganti key..." />
-          </div>
-        </div>
-
-        <div class="grid-2" style="margin-bottom:18px;">
-          <div>
-            <label for="setOpenaiKey">OPENAI_API_KEY (atau OpenRouter/Groq key) <span id="keyStatusOpenai"></span></label>
-            <input id="setOpenaiKey" type="password" placeholder="Kosongkan jika pakai Ollama lokal..." />
-          </div>
-          <div>
-            <label for="setPort">Default STUDIO_PORT (berlaku setelah restart server)</label>
-            <input id="setPort" type="number" min="1024" max="65535" placeholder="3333" />
-          </div>
-        </div>
-
-        <button class="btn primary" onclick="saveSettings()">💾 Simpan Pengaturan ke .env</button>
-      </div>
-    </section>
   </main>
+
+  <!-- Lightweight Port & .env Status Modal -->
+  <div id="portModal" class="hidden" style="position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px;" onclick="if(event.target===this) togglePortModal()">
+    <div class="card" style="width:100%; max-width:440px; margin:0;">
+      <div class="row-between" style="margin-bottom:12px;">
+        <h2 style="margin:0;">⚙️ Studio Port &amp; Status .env</h2>
+        <button class="btn sm" onclick="togglePortModal()">✕</button>
+      </div>
+      <div style="margin-bottom:14px; font-size:12.5px; color:var(--muted);">
+        <div style="margin-bottom:6px;">Status API Key tersimpan di <code>.env</code>:</div>
+        <div class="row">
+          <span class="pill">Gemini: <span id="keyStatusGemini">-</span></span>
+          <span class="pill">Claude: <span id="keyStatusAnthropic">-</span></span>
+          <span class="pill">OpenAI: <span id="keyStatusOpenai">-</span></span>
+        </div>
+      </div>
+      <div style="margin-bottom:14px;">
+        <label for="setPort">Default STUDIO_PORT (berlaku setelah restart server)</label>
+        <input id="setPort" type="number" min="1024" max="65535" placeholder="3333" />
+      </div>
+      <div class="row">
+        <button class="btn primary" onclick="savePortSetting()">💾 Simpan Port ke .env</button>
+        <button class="btn" onclick="togglePortModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast"></div>
 
@@ -778,15 +756,12 @@
         openai: 'OpenAI-Compat (' + currentConfig.model + ')'
       };
       document.getElementById('providerBadge').textContent = 'AI: ' + (labelMap[currentConfig.provider] || currentConfig.provider);
-      document.getElementById('setProvider').value = currentConfig.provider;
-      document.getElementById('setModel').value = currentConfig.model || '';
-      document.getElementById('setBaseUrl').value = currentConfig.baseUrl || '';
+      document.getElementById('quickBaseUrl').value = currentConfig.baseUrl || '';
       document.getElementById('setPort').value = currentConfig.port || 3333;
-      document.getElementById('keyStatusGemini').textContent = currentConfig.keys.gemini ? '(Configured ✅)' : '(Not set)';
-      document.getElementById('keyStatusAnthropic').textContent = currentConfig.keys.anthropic ? '(Configured ✅)' : '(Not set)';
-      document.getElementById('keyStatusOpenai').textContent = currentConfig.keys.openai ? '(Configured ✅)' : '(Not set)';
-      document.getElementById('quickProvider').value = currentConfig.provider === 'manual' ? 'gemini' : currentConfig.provider;
-      onProviderChange(false);
+      document.getElementById('keyStatusGemini').textContent = currentConfig.keys.gemini ? '✅' : '—';
+      document.getElementById('keyStatusAnthropic').textContent = currentConfig.keys.anthropic ? '✅' : '—';
+      document.getElementById('keyStatusOpenai').textContent = currentConfig.keys.openai ? '✅' : '—';
+      document.getElementById('quickProvider').value = currentConfig.provider;
       onQuickProviderChange();
     }
 
@@ -921,6 +896,7 @@
     function onQuickProviderChange() {
       const p = document.getElementById('quickProvider').value;
       const wrap = document.getElementById('quickApiKeyWrap');
+      const baseUrlWrap = document.getElementById('quickBaseUrlWrap');
       const modelWrap = document.getElementById('quickModelWrap');
       const cliWrap = document.getElementById('quickCliWrap');
       const lbl = document.getElementById('quickApiKeyLabel');
@@ -930,6 +906,7 @@
 
       if (p === 'cli') {
         wrap.classList.add('hidden');
+        baseUrlWrap.classList.add('hidden');
         modelWrap.classList.add('hidden');
         cliWrap.classList.remove('hidden');
         const sel = document.getElementById('quickCliTool');
@@ -949,6 +926,7 @@
 
       if (p === 'manual') {
         wrap.classList.add('hidden');
+        baseUrlWrap.classList.add('hidden');
         modelWrap.classList.add('hidden');
         badge.className = 'pill purple';
         badge.textContent = 'Mode Copy-Paste (No API Key)';
@@ -956,6 +934,7 @@
       }
 
       wrap.classList.remove('hidden');
+      baseUrlWrap.classList.toggle('hidden', p !== 'openai');
       modelWrap.classList.remove('hidden');
       populateModelDropdown(p, currentConfig?.provider === p ? currentConfig?.model : '');
 
@@ -972,9 +951,9 @@
         inp.placeholder = hasKey ? 'Key tersimpan (kosongkan jika tidak ganti)' : 'Paste Claude API Key (sk-ant-...)';
         hint.innerHTML = 'Ambil API key di <a href="https://console.anthropic.com/settings/keys" target="_blank" style="color:#60a5fa;">console.anthropic.com/settings/keys</a>';
       } else {
-        lbl.textContent = 'OpenAI / OpenRouter API Key';
+        lbl.textContent = 'OpenAI / OpenRouter / DeepSeek API Key';
         inp.placeholder = hasKey ? 'Key tersimpan (kosongkan jika pakai Ollama lokal)' : 'Paste API Key (sk-...) atau kosongkan untuk Ollama';
-        hint.textContent = 'Base URL & model bisa diatur lebih lanjut di Tab 4 (Settings).';
+        hint.textContent = 'Kosongkan Base URL untuk OpenAI resmi, atau isi URL OpenRouter / DeepSeek / Ollama lokal di atas.';
       }
     }
 
@@ -988,7 +967,7 @@
       if (p === 'manual') return;
       const btn = document.getElementById('btnFetchModels');
       const apiKey = document.getElementById('quickApiKey').value.trim();
-      const baseUrl = document.getElementById('setBaseUrl').value.trim();
+      const baseUrl = document.getElementById('quickBaseUrl').value.trim();
       btn.disabled = true;
       btn.textContent = '⏳';
       try {
@@ -1026,6 +1005,7 @@
         model: model || currentConfig?.defaultModels?.[p] || '',
         cliTool
       };
+      if (p === 'openai') payload.baseUrl = document.getElementById('quickBaseUrl').value.trim();
       if (p === 'gemini' && key) payload.geminiApiKey = key;
       if (p === 'anthropic' && key) payload.anthropicApiKey = key;
       if (p === 'openai' && key) payload.openaiApiKey = key;
@@ -1086,35 +1066,21 @@
       }
     }
 
-    function onProviderChange(resetModel = true) {
-      const p = document.getElementById('setProvider').value;
-      document.getElementById('baseUrlGroup').classList.toggle('hidden', p !== 'openai');
-      if (resetModel && currentConfig?.defaultModels?.[p]) {
-        document.getElementById('setModel').value = currentConfig.defaultModels[p];
-      }
+    function togglePortModal() {
+      document.getElementById('portModal').classList.toggle('hidden');
     }
 
-    async function saveSettings() {
-      const payload = {
-        provider: document.getElementById('setProvider').value,
-        model: document.getElementById('setModel').value.trim(),
-        baseUrl: document.getElementById('setBaseUrl').value.trim(),
-        studioPort: document.getElementById('setPort').value.trim(),
-        geminiApiKey: document.getElementById('setGeminiKey').value.trim(),
-        anthropicApiKey: document.getElementById('setAnthropicKey').value.trim(),
-        openaiApiKey: document.getElementById('setOpenaiKey').value.trim()
-      };
+    async function savePortSetting() {
+      const studioPort = document.getElementById('setPort').value.trim();
       const res = await fetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ studioPort })
       });
-      if (!res.ok) return showToast('Gagal menyimpan settings.');
-      document.getElementById('setGeminiKey').value = '';
-      document.getElementById('setAnthropicKey').value = '';
-      document.getElementById('setOpenaiKey').value = '';
+      if (!res.ok) return showToast('Gagal menyimpan port.');
       await loadConfig();
-      showToast('Pengaturan AI & Port berhasil disimpan ke .env!');
+      togglePortModal();
+      showToast(`STUDIO_PORT=${studioPort} tersimpan ke .env (berlaku setelah restart server)!`);
     }
 
     async function loadDraftList() {
@@ -1608,12 +1574,25 @@
         });
         const data = await res.json();
         if (!res.ok) return showToast('Gagal regenerate: ' + (data.error || res.statusText));
-        currentDraft = data.draft;
-        renderReviewTab();
-        loadDraftList();
-        showToast(`Berhasil regenerate ${data.regeneratedCount} skenario STALE berdasarkan keputusan Q&A!`);
+        if (data.mode === 'manual' && data.prompt) {
+          document.getElementById('inFeature').value = currentDraft.feature;
+          document.getElementById('bridgePromptBox').value = data.prompt;
+          document.getElementById('manualBridgeCard').classList.remove('hidden');
+          switchTab('input');
+          showToast('Mode Chat Bridge: Copy prompt regenerate Stale ke Claude/ChatGPT, lalu paste JSON hasilnya!');
+          return;
+        }
+        if (data.draft) {
+          currentDraft = data.draft;
+          renderReviewTab();
+          loadDraftList();
+          showToast(`Berhasil regenerate ${data.regeneratedCount} skenario STALE berdasarkan keputusan Q&A!`);
+        }
       } finally {
         btn.disabled = false;
+        const sc = currentDraft?.scenarios || [];
+        const staleCount = sc.filter(s => s.status === 'STALE').length;
+        btn.textContent = `🔄 Regenerate Stale (${staleCount})`;
       }
     }
 
@@ -1734,6 +1713,10 @@
       btnPromote.disabled = !isBuilt;
       btnPreview.disabled = !isBuilt;
       document.getElementById('promotePreviewBox').classList.add('hidden');
+      const promoteBox = document.getElementById('promoteResultBox');
+      if (promoteBox.dataset.feature !== currentDraft.feature) {
+        promoteBox.classList.add('hidden');
+      }
 
       try {
         const featRes = await fetch('/api/features');
@@ -1883,7 +1866,9 @@
           showToast('Promote gagal: ' + (data.error || res.statusText));
           return;
         }
-        document.getElementById('promoteResultBox').classList.remove('hidden');
+        const promoteBox = document.getElementById('promoteResultBox');
+        promoteBox.dataset.feature = currentDraft.feature;
+        promoteBox.classList.remove('hidden');
         const allOk = data.lintPassed && data.typecheckPassed && data.docsGenerated;
         const badge = document.getElementById('promoteBadge');
         badge.className = 'pill ' + (allOk ? 'green' : 'amber');

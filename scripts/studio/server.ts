@@ -517,7 +517,7 @@ export function createStudioServer(): http.Server {
 
           if (body.action === 'approve_all') {
             for (const s of draft.scenarios) {
-              if (body.includeRejected || s.status === 'PENDING') {
+              if (body.includeRejected || s.status === 'PENDING' || s.status === 'STALE') {
                 s.status = 'APPROVED';
                 s.rejectReason = '';
               }

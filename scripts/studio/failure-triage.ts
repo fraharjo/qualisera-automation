@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { callAiRaw } from './ai-provider';
+import { loadFailureTriageSkillRules } from './skill-loader';
 import { AiProviderConfig } from './types';
 
 export type FailureCategory = 'app_bug' | 'locator' | 'data' | 'flaky' | 'env';
@@ -125,8 +126,19 @@ export async function triageAllureFailures(
   // If AI provider is configured (not manual), ask AI to classify cleanly; fall back to heuristic on error
   if (aiConfig.provider !== 'manual') {
     try {
+      const skillRules = loadFailureTriageSkillRules();
       const prompt = [
         `You are a QA Failure Triage Specialist. Classify each failed/broken WebdriverIO test below.`,
+        ...(skillRules
+          ? [
+              ``,
+              `AUTHORITATIVE TRIAGE RULES (synced from .agents/skills/allure-failure-triage/SKILL.md):`,
+              `"""`,
+              skillRules,
+              `"""`,
+              ``
+            ]
+          : []),
         `Output ONLY valid JSON: { "items": [ { "scenario": "...", "category": "app_bug|locator|data|flaky|env", "severity": "High|Medium|Low", "summary": "...", "suggestion": "..." } ] }`,
         `Write summary and suggestion concisely in Indonesian.`,
         ``,
