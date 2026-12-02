@@ -10,7 +10,21 @@ export type ScenarioPriority = 'p0' | 'p1' | 'p2';
 
 export type ScenarioDisposition = 'automated' | 'manual';
 
-export type ScenarioStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type ScenarioStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'STALE';
+
+export type RejectCategory = 'duplicate' | 'out_of_scope' | 'wrong_assumption' | 'too_generic' | 'other';
+
+export interface ValidationIssue {
+  level: 'error' | 'warning';
+  code: string;
+  message: string;
+}
+
+export interface ExistingFeatureMatch {
+  feature: string;
+  title: string;
+  similarity: number; // 0..100
+}
 
 export interface AiProviderConfig {
   provider: AiProviderType;
@@ -23,8 +37,9 @@ export interface AiProviderConfig {
 export interface DraftScenario {
   id: string;
   acRef: string; // e.g. "AC-01" or "derived"
+  clarificationIds?: string[]; // linked OQ IDs
   bucket: ScenarioBucket;
-  technique: string; // e.g. "EP", "BVA", "Decision Table", "Security"
+  technique: string;
   channel: 'UI' | 'API';
   priority: ScenarioPriority;
   disposition: ScenarioDisposition;
@@ -33,10 +48,15 @@ export interface DraftScenario {
   given: string[];
   when: string[];
   then: string[];
-  contracts: string[]; // e.g. ["login-email-input", "login-submit-btn"]
+  contracts: string[];
+  confidence?: number; // 0..1
+  validationIssues?: ValidationIssue[];
+  existingFeatureMatch?: ExistingFeatureMatch | null;
   status: ScenarioStatus;
+  rejectCategory?: RejectCategory;
   rejectReason?: string;
   notes?: string;
+  version?: number;
 }
 
 export interface OpenQuestion {
@@ -46,6 +66,20 @@ export interface OpenQuestion {
   recommended: string;
   alternatives?: string;
   answer?: string;
+  status?: 'open' | 'answered' | 'assumed';
+  affectedScenarioIds?: string[];
+}
+
+export interface GenerationRunMeta {
+  id: string;
+  provider: AiProviderType;
+  model: string;
+  cliTool?: LocalCliTool;
+  promptVersion: string;
+  attempts: number;
+  acceptedCount: number;
+  failedCount: number;
+  createdAt: string;
 }
 
 export interface StudioDraft {
@@ -61,6 +95,7 @@ export interface StudioDraft {
   updatedAt: string;
   scenarios: DraftScenario[];
   openQuestions: OpenQuestion[];
+  generationHistory?: GenerationRunMeta[];
   lastBuiltAt?: string;
   lastCheckOutput?: string;
   lastCheckPassed?: boolean;

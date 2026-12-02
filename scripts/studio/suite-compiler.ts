@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 import { ContractItem, DraftScenario, StudioDraft } from './types';
+import { deriveScenarioTags } from './validator';
 
 function toCamelCase(slug: string): string {
   return slug
@@ -16,24 +17,7 @@ function toPascalCase(slug: string): string {
 }
 
 function buildScenarioTags(s: DraftScenario): string {
-  const tags: string[] = [];
-  if (s.acRef === 'derived') {
-    tags.push('@derived');
-  } else {
-    tags.push(`@${s.acRef}`);
-  }
-  tags.push(`@${s.priority}`);
-  if (s.disposition === 'automated') {
-    tags.push(s.priority === 'p0' ? '@smoke' : '@regression');
-    tags.push('@automated');
-  } else {
-    tags.push('@manual');
-  }
-  if (s.channel === 'API') {
-    tags.push('@api');
-  }
-  tags.push(s.typeTag);
-  return Array.from(new Set(tags)).join(' ');
+  return deriveScenarioTags(s).join(' ');
 }
 
 function renderFeatureFile(draft: StudioDraft, approved: DraftScenario[]): string {
@@ -121,10 +105,10 @@ function renderTestMatrix(draft: StudioDraft, approved: DraftScenario[], rejecte
   if (rejected.length === 0) {
     lines.push(`None.`);
   } else {
-    lines.push(`| ID | Title | Reason |`);
-    lines.push(`| :--- | :--- | :--- |`);
+    lines.push(`| ID | Title | Category | Reason |`);
+    lines.push(`| :--- | :--- | :--- | :--- |`);
     for (const r of rejected) {
-      lines.push(`| ${r.id} | ${r.title.replace(/\|/g, '\\|')} | ${(r.rejectReason || 'Rejected during HITL review').replace(/\|/g, '\\|')} |`);
+      lines.push(`| ${r.id} | ${r.title.replace(/\|/g, '\\|')} | ${r.rejectCategory || 'other'} | ${(r.rejectReason || 'Rejected during HITL review').replace(/\|/g, '\\|')} |`);
     }
   }
 

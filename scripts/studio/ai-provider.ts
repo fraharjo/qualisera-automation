@@ -1,5 +1,8 @@
 import { execFileSync, spawn } from 'child_process';
-import { AiProviderConfig, DraftScenario, LocalCliTool, OpenQuestion, TargetPlatform } from './types';
+import { AiProviderConfig, DraftScenario, LocalCliTool, OpenQuestion, StudioDraft, TargetPlatform } from './types';
+import { generateWithRetry } from './validator';
+
+export const PROMPT_VERSION = 'v2.0';
 
 export interface GenerateInput {
   feature: string;
@@ -234,6 +237,8 @@ export function buildGenerationPrompt(input: GenerateInput): string {
     `      "when": ["User submits valid required fields"],`,
     `      "then": ["System displays concrete expected state or message"],`,
     `      "contracts": ["${input.feature}-primary-input", "${input.feature}-submit-btn"],`,
+    `      "clarificationIds": ["OQ-01"],`,
+    `      "confidence": 0.9,`,
     `      "notes": "Short QA rationale"`,
     `    }`,
     `  ],`,
@@ -305,7 +310,10 @@ export function parseDraftJson(rawText: string): GeneratedDraftPayload {
       when: Array.isArray(s.when) && s.when.length ? s.when.map(String) : ['User menjalankan aksi utama'],
       then: Array.isArray(s.then) && s.then.length ? s.then.map(String) : ['Sistem menampilkan hasil sesuai kriteria'],
       contracts: Array.isArray(s.contracts) ? s.contracts.map((c: any) => String(c).trim()).filter(Boolean) : [],
+      clarificationIds: Array.isArray(s.clarificationIds) ? s.clarificationIds.map(String) : [],
+      confidence: typeof s.confidence === 'number' && s.confidence >= 0 && s.confidence <= 1 ? s.confidence : 0.85,
       status: 'PENDING',
+      version: 1,
       notes: s.notes ? String(s.notes) : ''
     };
   });
@@ -317,21 +325,56 @@ export function parseDraftJson(rawText: string): GeneratedDraftPayload {
         question: String(oq.question || ''),
         recommended: String(oq.recommended || ''),
         alternatives: oq.alternatives ? String(oq.alternatives) : '',
-        answer: oq.answer ? String(oq.answer) : ''
+        answer: oq.answer ? String(oq.answer) : '',
+        status: oq.answer ? 'answered' : 'open'
       }))
     : [];
 
   return { scenarios, openQuestions };
 }
 
-export async function generateWithProvider(
-  config: AiProviderConfig,
-  prompt: string
-): Promise<{ mode: 'api'; payload: GeneratedDraftPayload } | { mode: 'manual'; prompt: string }> {
-  if (config.provider === 'manual') {
-    return { mode: 'manual', prompt };
-  }
+export function buildStaleRegenerationPrompt(draft: StudioDraft, staleScenarios: DraftScenario[]): string {
+  const decisions = draft.openQuestions
+    .filter((q) => q.answer && q.answer.trim())
+    .map((q) => `- [${q.id}] ${q.question} => CONFIRMED DECISION: ${q.answer}`)
+    .join('\n');
 
+  const rejectFeedback = draft.scenarios
+    .filter((s) => s.status === 'REJECTED')
+    .map((s) => `- Rejected "${s.title}" [${s.rejectCategory || 'other'}]: ${s.rejectReason || 'No note'}`)
+    .join('\n');
+
+  const staleJson = JSON.stringify(
+    staleScenarios.map((s) => ({
+      id: s.id,
+      acRef: s.acRef,
+      title: s.title,
+      given: s.given,
+      when: s.when,
+      then: s.then,
+      clarificationIds: s.clarificationIds || []
+    })),
+    null,
+    2
+  );
+
+  return [
+    `You are a Principal QA Engineer updating STALE test scenarios after stakeholder clarifications.`,
+    `Output ONLY a valid JSON object matching { "scenarios": [...], "openQuestions": [] }.`,
+    ``,
+    `FEATURE: ${draft.feature} (${draft.platform})`,
+    `CONFIRMED DECISIONS (Decision Log):`,
+    decisions || '- (none)',
+    ``,
+    `PREVIOUS REVIEWER REJECT FEEDBACK (avoid these mistakes):`,
+    rejectFeedback || '- (none)',
+    ``,
+    `STALE SCENARIOS TO UPDATE (keep the exact same "id" for each scenario, update title/steps/contracts to reflect the confirmed decisions):`,
+    staleJson
+  ].join('\n');
+}
+
+export async function callAiRaw(config: AiProviderConfig, prompt: string): Promise<string> {
   if (config.provider === 'cli') {
     const tool = config.cliTool || 'agy';
     const installed = detectInstalledClis();
@@ -344,8 +387,7 @@ export async function generateWithProvider(
       };
       throw new Error(`CLI "${tool}" belum terpasang di laptop ini. Install & login dulu: ${installHints[tool]}`);
     }
-    const output = await runLocalCli(tool, prompt, config.model);
-    return { mode: 'api', payload: parseDraftJson(output) };
+    return runLocalCli(tool, prompt, config.model);
   }
 
   const model = config.model || DEFAULT_MODELS[config.provider];
@@ -368,8 +410,7 @@ export async function generateWithProvider(
     if (!res.ok) {
       throw new Error(`Gemini API error (${res.status}): ${data?.error?.message || res.statusText}`);
     }
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return { mode: 'api', payload: parseDraftJson(text) };
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
   }
 
   if (config.provider === 'anthropic') {
@@ -392,8 +433,7 @@ export async function generateWithProvider(
     if (!res.ok) {
       throw new Error(`Anthropic API error (${res.status}): ${data?.error?.message || res.statusText}`);
     }
-    const text = data?.content?.[0]?.text || '';
-    return { mode: 'api', payload: parseDraftJson(text) };
+    return data?.content?.[0]?.text || '';
   }
 
   if (config.provider === 'openai') {
@@ -418,9 +458,45 @@ export async function generateWithProvider(
     if (!res.ok) {
       throw new Error(`OpenAI-compatible API error (${res.status}): ${data?.error?.message || res.statusText}`);
     }
-    const text = data?.choices?.[0]?.message?.content || '';
-    return { mode: 'api', payload: parseDraftJson(text) };
+    return data?.choices?.[0]?.message?.content || '';
   }
 
   throw new Error(`Provider tidak dikenal: ${config.provider}`);
+}
+
+export async function generateWithProvider(
+  config: AiProviderConfig,
+  prompt: string
+): Promise<
+  | {
+      mode: 'api';
+      payload: GeneratedDraftPayload;
+      meta: { attempts: number; acceptedCount: number; failedCount: number; promptVersion: string };
+    }
+  | { mode: 'manual'; prompt: string }
+> {
+  if (config.provider === 'manual') {
+    return { mode: 'manual', prompt };
+  }
+
+  const res = await generateWithRetry(
+    (p) => callAiRaw(config, p),
+    parseDraftJson,
+    prompt,
+    2
+  );
+
+  return {
+    mode: 'api',
+    payload: {
+      scenarios: res.accepted,
+      openQuestions: res.openQuestions
+    },
+    meta: {
+      attempts: res.attempts,
+      acceptedCount: res.accepted.length,
+      failedCount: res.failed.length,
+      promptVersion: PROMPT_VERSION
+    }
+  };
 }

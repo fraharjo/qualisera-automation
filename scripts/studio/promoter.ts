@@ -82,6 +82,71 @@ function runCmdSafe(rootDir: string, cmd: string): { ok: boolean; out: string } 
   }
 }
 
+export interface PromotePreview {
+  feature: string;
+  platform: TargetPlatform;
+  ready: boolean;
+  files: Array<{ targetPath: string; action: 'CREATE' | 'OVERWRITE' }>;
+  packageScript: { key: string; command: string; action: 'CREATE' | 'OVERWRITE' };
+  duplicateSteps: Array<{ step: string; files: string[] }>;
+  unresolvedContracts: number;
+  warnings: string[];
+}
+
+export function previewPromoteDiff(rootDir: string, feature: string, platform: TargetPlatform): PromotePreview {
+  const genDir = path.join(rootDir, 'generated', feature);
+  const srcFeature = path.join(genDir, `${feature}.feature`);
+  const srcScreen = path.join(genDir, `${feature}.screen.ts`);
+  const srcSteps = path.join(genDir, `${feature}.steps.ts`);
+
+  if (!fs.existsSync(srcFeature) || !fs.existsSync(srcScreen) || !fs.existsSync(srcSteps)) {
+    throw new Error(`Draft belum lengkap di generated/${feature}/. Klik "Build Test Suite" terlebih dahulu.`);
+  }
+
+  const targets = [
+    `features/${feature}/features/${feature}.feature`,
+    `features/${feature}/pages/${feature}.screen.ts`,
+    `features/${feature}/steps/${feature}.steps.ts`
+  ];
+  const files = targets.map((t) => ({
+    targetPath: t,
+    action: (fs.existsSync(path.join(rootDir, t)) ? 'OVERWRITE' : 'CREATE') as 'CREATE' | 'OVERWRITE'
+  }));
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf-8'));
+  const scriptKey = `test:feature:${feature}:${platform}`;
+  const confFile =
+    platform === 'web' ? 'wdio.web.conf.ts' : platform === 'ios' ? 'wdio.ios.conf.ts' : 'wdio.android.conf.ts';
+  const scriptCmd = `wdio run ${confFile} --cucumberOpts.tags="@feature-${feature} and @automated and @${platform} and not @manual and not @blocked"`;
+
+  const duplicateSteps = auditDuplicateSteps(rootDir, srcSteps, feature);
+  const screenText = fs.readFileSync(srcScreen, 'utf-8');
+  const unresolvedContracts = (screenText.match(/\.contract\(/g) || []).length;
+
+  const warnings: string[] = [];
+  if (unresolvedContracts > 0) {
+    warnings.push(`${unresolvedContracts} elemen masih memakai Smart Contract (this.contract) — pastikan ID sudah dipasang di build sebelum eksekusi.`);
+  }
+  if (!fs.existsSync(path.join(rootDir, confFile))) {
+    warnings.push(`File konfigurasi ${confFile} belum ada di root project.`);
+  }
+
+  return {
+    feature,
+    platform,
+    ready: duplicateSteps.length === 0,
+    files,
+    packageScript: {
+      key: scriptKey,
+      command: scriptCmd,
+      action: pkg.scripts?.[scriptKey] ? 'OVERWRITE' : 'CREATE'
+    },
+    duplicateSteps,
+    unresolvedContracts,
+    warnings
+  };
+}
+
 export function promoteFeatureSuite(rootDir: string, feature: string, platform: TargetPlatform): PromoteResult {
   const genDir = path.join(rootDir, 'generated', feature);
   const srcFeature = path.join(genDir, `${feature}.feature`);

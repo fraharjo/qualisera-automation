@@ -64,6 +64,14 @@
     .pill.red { color: var(--red); background: var(--red-bg); border-color: rgba(239,68,68,0.35); }
     .pill.amber { color: var(--amber); background: var(--amber-bg); border-color: rgba(245,158,11,0.35); }
     .pill.purple { color: var(--purple); background: var(--purple-bg); border-color: rgba(168,85,247,0.35); }
+    .pill.blue { color: #60a5fa; background: rgba(59,130,246,0.14); border-color: rgba(59,130,246,0.35); }
+    .inline-panel {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 10px;
+    }
     .tabs {
       display: flex;
       gap: 6px;
@@ -150,6 +158,7 @@
     .scenario-card.APPROVED { border-left-color: var(--green); }
     .scenario-card.REJECTED { border-left-color: var(--red); opacity: 0.78; }
     .scenario-card.PENDING { border-left-color: var(--amber); }
+    .scenario-card.STALE { border-left-color: var(--purple); }
     .steps-box {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -392,8 +401,9 @@
           <div class="kpi"><div class="num" id="kpiTotal">0</div><div class="lbl">Total Scenarios</div></div>
           <div class="kpi"><div class="num" style="color:var(--green);" id="kpiApproved">0</div><div class="lbl">Approved (Siap Automate)</div></div>
           <div class="kpi"><div class="num" style="color:var(--amber);" id="kpiPending">0</div><div class="lbl">Pending Review</div></div>
+          <div class="kpi"><div class="num" style="color:var(--purple);" id="kpiStale">0</div><div class="lbl">Stale (Perlu Regen)</div></div>
           <div class="kpi"><div class="num" style="color:var(--red);" id="kpiRejected">0</div><div class="lbl">Rejected (Dropped)</div></div>
-          <div class="kpi"><div class="num" style="color:var(--purple);" id="kpiOq">0</div><div class="lbl">Open Questions</div></div>
+          <div class="kpi"><div class="num" style="color:#60a5fa;" id="kpiOq">0</div><div class="lbl">Open Questions</div></div>
         </div>
 
         <div class="card">
@@ -401,6 +411,7 @@
             <div class="row" id="filterBar">
               <button class="filter-pill active" onclick="setFilter('ALL', this)">Semua</button>
               <button class="filter-pill" onclick="setFilter('PENDING', this)">Pending</button>
+              <button class="filter-pill" onclick="setFilter('STALE', this)">Stale</button>
               <button class="filter-pill" onclick="setFilter('APPROVED', this)">Approved</button>
               <button class="filter-pill" onclick="setFilter('REJECTED', this)">Rejected</button>
               <button class="filter-pill" onclick="setFilter('Positive', this)">Positive</button>
@@ -408,6 +419,7 @@
               <button class="filter-pill" onclick="setFilter('Edge', this)">Edge</button>
             </div>
             <div class="row">
+              <button id="btnRegenStale" class="btn sm hidden" style="border-color:var(--purple); color:#d8b4fe;" onclick="regenerateStaleScenarios()">🔄 Regenerate Stale (0)</button>
               <button class="btn sm" onclick="toggleAddScenarioForm()">➕ Tambah Skenario</button>
               <label class="btn sm" style="margin:0; text-transform:none; letter-spacing:0; cursor:pointer;">
                 📤 Upload &amp; Gabung File
@@ -433,10 +445,10 @@
             <h2 style="margin:0;">➕ Tambah Skenario Manual</h2>
             <button class="btn sm" onclick="toggleAddScenarioForm()">✕ Tutup</button>
           </div>
-          <div class="grid-2" style="margin-bottom:10px;">
+          <div class="grid-2" style="margin-bottom:12px;">
             <div>
               <label for="addTitle">Judul Skenario *</label>
-              <input id="addTitle" type="text" placeholder="Contoh: Login gagal jika akun sedang dinonaktifkan" />
+              <input id="addTitle" type="text" placeholder="Contoh: Login ditolak ketika format email tidak valid" />
             </div>
             <div class="grid-2" style="gap:8px;">
               <div>
@@ -457,29 +469,9 @@
               </div>
             </div>
           </div>
-          <div class="grid-2" style="margin-bottom:10px;">
-            <div>
-              <label for="addAcRef">AC Ref</label>
-              <input id="addAcRef" type="text" value="AC-01" placeholder="AC-01 atau derived" />
-            </div>
-            <div>
-              <label for="addContracts">UI Contracts (opsional, pisah koma)</label>
-              <input id="addContracts" type="text" placeholder="login-email-input, login-error-banner" />
-            </div>
-          </div>
-          <div class="grid-2" style="margin-bottom:12px;">
-            <div>
-              <label for="addGiven">Given (1 baris per langkah)</label>
-              <textarea id="addGiven" style="min-height:70px;" placeholder="User berada di halaman login"></textarea>
-            </div>
-            <div>
-              <label for="addWhen">When (1 baris per langkah)</label>
-              <textarea id="addWhen" style="min-height:70px;" placeholder="User memasukkan email akun nonaktif lalu klik Masuk"></textarea>
-            </div>
-          </div>
           <div style="margin-bottom:12px;">
-            <label for="addThen">Then (Expected Result — 1 baris per langkah)</label>
-            <textarea id="addThen" style="min-height:70px;" placeholder="Sistem menampilkan pesan error bahwa akun tidak aktif"></textarea>
+            <label for="addGherkinText">Text (Given / When / Then / And) *</label>
+            <textarea id="addGherkinText" style="min-height:130px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12.5px;" placeholder="Given Pengguna berada di formulir login pada /account (atau /login)&#10;When Pengguna memasukkan string bukan format email seperti 'pengguna-tanpa-domain' beserta kata sandi lalu menekan tombol masuk&#10;Then Pesan kesalahan format email ditampilkan pada elemen validasi email&#10;And Formulir tidak mengirimkan permintaan POST /api/auth/login ke server dan pengguna tetap berada di halaman login"></textarea>
           </div>
           <button class="btn green" onclick="submitManualScenario()">💾 Simpan &amp; Approve Skenario</button>
         </div>
@@ -491,6 +483,17 @@
         </div>
 
         <div id="scenarioList"></div>
+
+        <div id="rtmSection" class="card hidden" style="margin-top:16px;">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div>
+              <h2>📊 AC Coverage &amp; Traceability Matrix (RTM)</h2>
+              <p class="sub" style="margin:0;">Ringkasan cakupan setiap Acceptance Criteria (Positive / Negative / Edge) beserta status review.</p>
+            </div>
+            <span id="rtmSummaryPill" class="pill blue">0 AC</span>
+          </div>
+          <div id="rtmTableWrap"></div>
+        </div>
       </div>
     </section>
 
@@ -541,9 +544,17 @@
               <p class="sub" style="margin:0;">Jika build/APK atau staging URL sudah siap, promosikan draft ini ke <code>features/&lt;fitur&gt;/</code> (otomatis audit duplikat step, rewrite import, tambah script <code>package.json</code>, dan jalankan <code>lint:tags</code> + <code>typecheck</code> + <code>docs:generate</code>).</p>
             </div>
             <div class="row">
+              <button id="btnPreviewPromote" class="btn" onclick="previewPromoteDiff()" disabled title="Klik Build Test Suite terlebih dahulu">👁️ Preview Diff</button>
               <button id="btnPromoteSuite" class="btn green" onclick="promoteSuite()" disabled title="Klik Build Test Suite terlebih dahulu">🚀 Promote ke features/</button>
               <button id="btnGoToRunTab" class="btn primary" onclick="switchTab('run')" disabled title="Klik Promote ke features/ terlebih dahulu">Lanjut ke Tab Run Test →</button>
             </div>
+          </div>
+          <div id="promotePreviewBox" class="hidden inline-panel" style="margin-top:12px;">
+            <div class="row-between" style="margin-bottom:8px;">
+              <strong>👁️ Pre-Promote Diff &amp; Readiness Checklist</strong>
+              <button class="btn sm" onclick="document.getElementById('promotePreviewBox').classList.add('hidden')">✕ Tutup</button>
+            </div>
+            <div id="promotePreviewBody" style="font-size:13px;"></div>
           </div>
           <div id="promoteResultBox" class="hidden" style="margin-top:12px;">
             <div class="row" style="margin-bottom:8px;">
@@ -621,6 +632,7 @@
             <p class="sub" style="margin:0;">Membaca hasil eksekusi terakhir dari <code>reports/allure-results/</code> beserta screenshot saat gagal.</p>
           </div>
           <div class="row" id="allureFilterBar">
+            <button id="btnAiTriage" class="btn sm" style="border-color:var(--purple); color:#d8b4fe;" onclick="runAiFailureTriage()">🤖 AI Failure Triage</button>
             <button class="filter-pill active" onclick="setAllureFilter('ALL', this)">Semua</button>
             <button class="filter-pill" onclick="setAllureFilter('ISSUES', this)">Failed &amp; Broken</button>
             <button class="filter-pill" onclick="setAllureFilter('PASSED', this)">Passed</button>
@@ -634,7 +646,26 @@
           <div class="kpi"><div class="num" style="color:var(--amber);" id="alBroken">0</div><div class="lbl">Broken</div></div>
         </div>
 
+        <div id="triageResultBox" class="hidden inline-panel" style="margin-bottom:14px;">
+          <div class="row-between" style="margin-bottom:8px;">
+            <strong id="triageTitle">🤖 AI Failure Triage</strong>
+            <button class="btn sm" onclick="document.getElementById('triageResultBox').classList.add('hidden')">✕ Tutup</button>
+          </div>
+          <div id="triageBody"></div>
+        </div>
+
         <div id="allureList"></div>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:12px;">
+          <div>
+            <h2>📈 Quality &amp; AI Eval Metrics</h2>
+            <p class="sub" style="margin:0;">Approval rate lintas draft, distribusi alasan reject (feedback loop), dan riwayat generate AI.</p>
+          </div>
+          <button class="btn sm" onclick="loadQualityMetrics()">🔄 Refresh Metrics</button>
+        </div>
+        <div id="qualityMetricsWrap"><p class="sub" style="margin:0;">Memuat metrics...</p></div>
       </div>
     </section>
 
@@ -718,6 +749,7 @@
       if (name === 'run') {
         loadPromotedFeatures();
         loadAllureSummary();
+        loadQualityMetrics();
         pollRunStatus();
       }
     }
@@ -1271,42 +1303,65 @@
       if (!hasDraft) return;
 
       const sc = currentDraft.scenarios || [];
+      const staleCount = sc.filter(s => s.status === 'STALE').length;
       document.getElementById('kpiTotal').textContent = sc.length;
       document.getElementById('kpiApproved').textContent = sc.filter(s => s.status === 'APPROVED').length;
       document.getElementById('kpiPending').textContent = sc.filter(s => s.status === 'PENDING').length;
+      document.getElementById('kpiStale').textContent = staleCount;
       document.getElementById('kpiRejected').textContent = sc.filter(s => s.status === 'REJECTED').length;
       document.getElementById('kpiOq').textContent = (currentDraft.openQuestions || []).length;
 
-      // Render Open Questions
+      const btnRegen = document.getElementById('btnRegenStale');
+      btnRegen.classList.toggle('hidden', staleCount === 0);
+      btnRegen.textContent = `🔄 Regenerate Stale (${staleCount})`;
+
+      // Render Open Questions (Decision Log)
       const oqs = currentDraft.openQuestions || [];
       document.getElementById('oqSection').classList.toggle('hidden', oqs.length === 0);
-      document.getElementById('oqList').innerHTML = oqs.map(oq => `
+      document.getElementById('oqList').innerHTML = oqs.map(oq => {
+        const isAnswered = oq.status === 'answered' || Boolean((oq.answer || '').trim());
+        const linkedCount = (oq.affectedScenarioIds || []).length;
+        return `
         <div style="border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; background:var(--bg);">
           <div class="row-between" style="margin-bottom:6px;">
-            <strong>${oq.id} ${oq.blocking ? '<span class="pill red">Blocking</span>' : '<span class="pill">Info</span>'}</strong>
-            <button class="btn sm" onclick="answerOq('${oq.id}', ${JSON.stringify(oq.recommended).replace(/"/g, '&quot;')})">Pakai Recommended</button>
+            <div class="row">
+              <strong>${escapeHtml(oq.id)}</strong>
+              ${oq.blocking ? '<span class="pill red">Blocking</span>' : '<span class="pill">Info</span>'}
+              <span class="pill ${isAnswered ? 'green' : 'amber'}">${isAnswered ? 'Confirmed ✅' : 'Unconfirmed'}</span>
+              ${linkedCount ? `<span class="pill blue">${linkedCount} TC terkait</span>` : ''}
+            </div>
+            <button class="btn sm" onclick="answerOq('${escapeHtml(oq.id)}', ${JSON.stringify(oq.recommended || '').replace(/"/g, '&quot;')})">Pakai Recommended</button>
           </div>
           <div style="font-size:13.5px; margin-bottom:6px;">${escapeHtml(oq.question)}</div>
           <div style="font-size:12px; color:var(--muted); margin-bottom:8px;">Recommended: ${escapeHtml(oq.recommended)}</div>
           <div class="row">
-            <input type="text" id="oq-input-${oq.id}" value="${escapeHtml(oq.answer || '')}" placeholder="Keputusan PM / Dev..." style="flex:1;" />
-            <button class="btn sm primary" onclick="answerOq('${oq.id}', document.getElementById('oq-input-${oq.id}').value)">Simpan</button>
+            <input type="text" id="oq-input-${escapeHtml(oq.id)}" value="${escapeHtml(oq.answer || '')}" placeholder="Keputusan PM / Dev (menyimpan jawaban menandai TC terkait menjadi STALE)..." style="flex:1;" />
+            <button class="btn sm primary" onclick="answerOq('${escapeHtml(oq.id)}', document.getElementById('oq-input-${escapeHtml(oq.id)}').value)">Simpan Keputusan</button>
           </div>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
 
       renderScenarioCards();
+      renderRtmTable();
     }
 
     function escapeHtml(str) {
       return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    const REJECT_CATEGORY_LABELS = {
+      duplicate: 'Duplikat',
+      out_of_scope: 'Di luar scope',
+      wrong_assumption: 'Salah asumsi',
+      too_generic: 'Terlalu generik',
+      other: 'Lainnya'
+    };
+
     function renderScenarioCards() {
       if (!currentDraft) return;
       const list = (currentDraft.scenarios || []).filter(s => {
         if (currentFilter === 'ALL') return true;
-        if (['PENDING', 'APPROVED', 'REJECTED'].includes(currentFilter)) return s.status === currentFilter;
+        if (['PENDING', 'STALE', 'APPROVED', 'REJECTED'].includes(currentFilter)) return s.status === currentFilter;
         return s.bucket === currentFilter;
       });
       const container = document.getElementById('scenarioList');
@@ -1316,41 +1371,179 @@
       }
       container.innerHTML = list.map(s => {
         const bucketClass = s.bucket === 'Positive' ? 'green' : s.bucket === 'Negative' ? 'red' : 'amber';
-        const statusClass = s.status === 'APPROVED' ? 'green' : s.status === 'REJECTED' ? 'red' : 'amber';
+        const statusClass = s.status === 'APPROVED' ? 'green' : s.status === 'REJECTED' ? 'red' : s.status === 'STALE' ? 'purple' : 'amber';
+        const confHtml = typeof s.confidence === 'number'
+          ? `<span class="pill ${s.confidence < 0.55 ? 'amber' : 'blue'}" title="Estimasi confidence AI">conf ${Math.round(s.confidence * 100)}%</span>`
+          : '';
+        const verHtml = (s.version && s.version > 1) ? `<span class="pill purple">v${s.version}</span>` : '';
+        const dupHtml = s.existingFeatureMatch
+          ? `<div style="font-size:12px; color:var(--amber); background:var(--amber-bg); border:1px solid rgba(245,158,11,0.3); border-radius:6px; padding:6px 10px; margin:8px 0;">⚠️ Mirip dengan skenario di <code>features/${escapeHtml(s.existingFeatureMatch.feature)}</code> (${s.existingFeatureMatch.similarity}%): "${escapeHtml(s.existingFeatureMatch.title)}"</div>`
+          : '';
+        const issuesHtml = (s.validationIssues && s.validationIssues.length)
+          ? `<div class="row" style="margin-top:8px; gap:6px;">${s.validationIssues.map(v => `<span class="pill ${v.level === 'error' ? 'red' : 'amber'}" style="font-size:11px; font-weight:500;">${v.level === 'error' ? '❌' : '⚠️'} ${escapeHtml(v.code)}: ${escapeHtml(v.message)}</span>`).join('')}</div>`
+          : '';
+        const rejectCatLabel = s.rejectCategory ? `[${REJECT_CATEGORY_LABELS[s.rejectCategory] || s.rejectCategory}] ` : '';
+
         return `
-          <div class="scenario-card ${s.status}">
+          <div class="scenario-card ${s.status}" id="card-${escapeHtml(s.id)}">
             <div class="row-between" style="margin-bottom:8px;">
               <div class="row">
                 <strong>${escapeHtml(s.id)}</strong>
+                ${verHtml}
                 <span class="pill ${bucketClass}">${s.bucket}</span>
                 <span class="pill">@${s.priority}</span>
                 <span class="pill">${s.disposition}</span>
-                <span class="pill">${s.acRef}</span>
+                <span class="pill">${escapeHtml(s.acRef)}</span>
+                ${confHtml}
                 <span class="pill ${statusClass}">${s.status}</span>
               </div>
               <div class="row">
-                <button class="btn sm green" onclick="reviewScenario('${s.id}', 'APPROVED')">✅ Approve</button>
-                <button class="btn sm red" onclick="rejectScenario('${s.id}')">❌ Reject</button>
+                <button class="btn sm" onclick="toggleEditScenario('${escapeHtml(s.id)}')">✏️ Edit</button>
+                <button class="btn sm green" onclick="reviewScenario('${escapeHtml(s.id)}', 'APPROVED')">✅ Approve</button>
+                <button class="btn sm red" onclick="toggleRejectPanel('${escapeHtml(s.id)}')">❌ Reject</button>
               </div>
             </div>
             <div style="font-size:15px; font-weight:600; margin-bottom:6px;">${escapeHtml(s.title)}</div>
+            ${dupHtml}
             <div class="steps-box">
               ${(s.given || []).map((g, i) => `<div><span class="kw">${i === 0 ? 'Given' : 'And'}</span> ${escapeHtml(g)}</div>`).join('')}
               ${(s.when || []).map((w, i) => `<div><span class="kw">${i === 0 ? 'When' : 'And'}</span> ${escapeHtml(w)}</div>`).join('')}
               ${(s.then || []).map((t, i) => `<div><span class="kw">${i === 0 ? 'Then' : 'And'}</span> ${escapeHtml(t)}</div>`).join('')}
             </div>
             ${s.contracts && s.contracts.length ? `<div style="font-size:12px; color:var(--muted);">UI Contracts: ${s.contracts.map(c => `<code>${escapeHtml(c)}</code>`).join(' ')}</div>` : ''}
-            ${s.rejectReason ? `<div style="font-size:12px; color:#fca5a5; margin-top:6px;">Alasan Reject: ${escapeHtml(s.rejectReason)}</div>` : ''}
+            ${issuesHtml}
+            ${(s.rejectReason || s.rejectCategory) ? `<div style="font-size:12px; color:#fca5a5; margin-top:6px;">Alasan Reject: ${escapeHtml(rejectCatLabel + (s.rejectReason || ''))}</div>` : ''}
+
+            <!-- Inline Reject Panel -->
+            <div id="reject-panel-${escapeHtml(s.id)}" class="inline-panel hidden">
+              <div class="grid-2" style="margin-bottom:8px;">
+                <div>
+                  <label>Kategori Alasan Reject (Feedback Loop AI)</label>
+                  <select id="reject-cat-${escapeHtml(s.id)}">
+                    <option value="out_of_scope">Di luar scope (out_of_scope)</option>
+                    <option value="duplicate">Duplikat (duplicate)</option>
+                    <option value="wrong_assumption">Salah asumsi (wrong_assumption)</option>
+                    <option value="too_generic">Terlalu generik (too_generic)</option>
+                    <option value="other">Lainnya (other)</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Catatan Tambahan (Opsional)</label>
+                  <input id="reject-note-${escapeHtml(s.id)}" type="text" value="${escapeHtml(s.rejectReason || '')}" placeholder="Contoh: Sudah ter-cover di TC-001" />
+                </div>
+              </div>
+              <div class="row">
+                <button class="btn sm red" onclick="confirmRejectScenario('${escapeHtml(s.id)}')">Konfirmasi Reject</button>
+                <button class="btn sm" onclick="toggleRejectPanel('${escapeHtml(s.id)}')">Batal</button>
+              </div>
+            </div>
+
+            <!-- Inline Edit Panel -->
+            <div id="edit-panel-${escapeHtml(s.id)}" class="inline-panel hidden">
+              <div class="grid-2" style="margin-bottom:8px;">
+                <div>
+                  <label>Judul Skenario</label>
+                  <input id="edit-title-${escapeHtml(s.id)}" type="text" value="${escapeHtml(s.title)}" />
+                </div>
+                <div class="grid-2" style="gap:8px;">
+                  <div>
+                    <label>Bucket</label>
+                    <select id="edit-bucket-${escapeHtml(s.id)}">
+                      <option value="Positive" ${s.bucket === 'Positive' ? 'selected' : ''}>Positive</option>
+                      <option value="Negative" ${s.bucket === 'Negative' ? 'selected' : ''}>Negative</option>
+                      <option value="Edge" ${s.bucket === 'Edge' ? 'selected' : ''}>Edge</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Priority</label>
+                    <select id="edit-priority-${escapeHtml(s.id)}">
+                      <option value="p0" ${s.priority === 'p0' ? 'selected' : ''}>@p0</option>
+                      <option value="p1" ${s.priority === 'p1' ? 'selected' : ''}>@p1</option>
+                      <option value="p2" ${s.priority === 'p2' ? 'selected' : ''}>@p2</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="grid-2" style="margin-bottom:8px;">
+                <div>
+                  <label>Given (1 baris per langkah)</label>
+                  <textarea id="edit-given-${escapeHtml(s.id)}" style="min-height:60px;">${escapeHtml((s.given || []).join('\n'))}</textarea>
+                </div>
+                <div>
+                  <label>When (1 baris per langkah)</label>
+                  <textarea id="edit-when-${escapeHtml(s.id)}" style="min-height:60px;">${escapeHtml((s.when || []).join('\n'))}</textarea>
+                </div>
+              </div>
+              <div style="margin-bottom:8px;">
+                <label>Then (1 baris per langkah)</label>
+                <textarea id="edit-then-${escapeHtml(s.id)}" style="min-height:60px;">${escapeHtml((s.then || []).join('\n'))}</textarea>
+              </div>
+              <div class="row">
+                <button class="btn sm primary" onclick="saveEditScenario('${escapeHtml(s.id)}')">💾 Simpan Perubahan</button>
+                <button class="btn sm" onclick="toggleEditScenario('${escapeHtml(s.id)}')">Batal</button>
+              </div>
+            </div>
           </div>
         `;
       }).join('');
     }
 
-    async function reviewScenario(scenarioId, status, rejectReason = '') {
+    function renderRtmTable() {
+      const section = document.getElementById('rtmSection');
+      const wrap = document.getElementById('rtmTableWrap');
+      const sc = currentDraft?.scenarios || [];
+      if (!sc.length) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+      const byAc = new Map();
+      for (const s of sc) {
+        const key = s.acRef || 'derived';
+        const row = byAc.get(key) || { ac: key, total: 0, approved: 0, positive: 0, negative: 0, edge: 0 };
+        row.total++;
+        if (s.status === 'APPROVED') row.approved++;
+        if (s.bucket === 'Positive') row.positive++;
+        else if (s.bucket === 'Negative') row.negative++;
+        else row.edge++;
+        byAc.set(key, row);
+      }
+      const rows = Array.from(byAc.values()).sort((a, b) => a.ac.localeCompare(b.ac));
+      const coveredCount = rows.filter(r => r.approved > 0).length;
+      document.getElementById('rtmSummaryPill').textContent = `${coveredCount}/${rows.length} AC Approved`;
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>AC Ref</th><th>Total</th><th>Approved</th><th>Positive</th><th>Negative</th><th>Edge</th><th>Coverage</th></tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => {
+              const hasGap = r.approved === 0 || (r.negative === 0 && r.edge === 0);
+              const pill = r.approved === 0
+                ? '<span class="pill red">Belum ada Approved</span>'
+                : r.negative === 0
+                  ? '<span class="pill amber">Perlu Negative/Edge</span>'
+                  : '<span class="pill green">Covered ✅</span>';
+              return `<tr>
+                <td><code>${escapeHtml(r.ac)}</code></td>
+                <td>${r.total}</td>
+                <td><strong>${r.approved}</strong></td>
+                <td>${r.positive}</td>
+                <td>${r.negative}</td>
+                <td>${r.edge}</td>
+                <td>${pill}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function reviewScenario(scenarioId, status, rejectReason = '', rejectCategory = '') {
       const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'update', scenarioId, status, rejectReason })
+        body: JSON.stringify({ action: 'update', scenarioId, status, rejectReason, rejectCategory })
       });
       const data = await res.json();
       if (!res.ok) return showToast('Error: ' + data.error);
@@ -1359,9 +1552,69 @@
       loadDraftList();
     }
 
-    function rejectScenario(scenarioId) {
-      const reason = window.prompt('Alasan reject (opsional — akan dicatat di Dropped Scenarios):', 'Out of scope') ?? '';
-      reviewScenario(scenarioId, 'REJECTED', reason);
+    function toggleRejectPanel(scenarioId) {
+      const panel = document.getElementById('reject-panel-' + scenarioId);
+      if (panel) panel.classList.toggle('hidden');
+      const editPanel = document.getElementById('edit-panel-' + scenarioId);
+      if (editPanel) editPanel.classList.add('hidden');
+    }
+
+    async function confirmRejectScenario(scenarioId) {
+      const cat = document.getElementById('reject-cat-' + scenarioId)?.value || 'other';
+      const note = document.getElementById('reject-note-' + scenarioId)?.value.trim() || '';
+      await reviewScenario(scenarioId, 'REJECTED', note, cat);
+      showToast(`Skenario ${scenarioId} di-reject (${REJECT_CATEGORY_LABELS[cat] || cat}).`);
+    }
+
+    function toggleEditScenario(scenarioId) {
+      const panel = document.getElementById('edit-panel-' + scenarioId);
+      if (panel) panel.classList.toggle('hidden');
+      const rejPanel = document.getElementById('reject-panel-' + scenarioId);
+      if (rejPanel) rejPanel.classList.add('hidden');
+    }
+
+    async function saveEditScenario(scenarioId) {
+      const title = document.getElementById('edit-title-' + scenarioId).value.trim();
+      const bucket = document.getElementById('edit-bucket-' + scenarioId).value;
+      const priority = document.getElementById('edit-priority-' + scenarioId).value;
+      const given = document.getElementById('edit-given-' + scenarioId).value.split('\n').map(l => l.trim()).filter(Boolean);
+      const when = document.getElementById('edit-when-' + scenarioId).value.split('\n').map(l => l.trim()).filter(Boolean);
+      const then = document.getElementById('edit-then-' + scenarioId).value.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!title || !when.length || !then.length) {
+        return showToast('Judul, minimal 1 When, dan minimal 1 Then wajib diisi!');
+      }
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update', scenarioId, title, bucket, priority, given, when, then })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Gagal menyimpan edit: ' + data.error);
+      currentDraft = data.draft;
+      renderReviewTab();
+      showToast(`Skenario ${scenarioId} berhasil diperbarui!`);
+    }
+
+    async function regenerateStaleScenarios() {
+      if (!currentDraft) return;
+      const btn = document.getElementById('btnRegenStale');
+      btn.disabled = true;
+      btn.textContent = '⏳ Meregenerasi Stale...';
+      try {
+        const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/regenerate-stale`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast('Gagal regenerate: ' + (data.error || res.statusText));
+        currentDraft = data.draft;
+        renderReviewTab();
+        loadDraftList();
+        showToast(`Berhasil regenerate ${data.regeneratedCount} skenario STALE berdasarkan keputusan Q&A!`);
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function toggleAddScenarioForm() {
@@ -1371,7 +1624,9 @@
     async function submitManualScenario(force = false) {
       if (!currentDraft) return;
       const title = document.getElementById('addTitle').value.trim();
+      const gherkinText = document.getElementById('addGherkinText').value.trim();
       if (!title) return showToast('Judul skenario wajib diisi!');
+      if (!gherkinText) return showToast('Text skenario (Given / When / Then) wajib diisi!');
       const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/review`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -1381,11 +1636,7 @@
           title,
           bucket: document.getElementById('addBucket').value,
           priority: document.getElementById('addPriority').value,
-          acRef: document.getElementById('addAcRef').value.trim() || 'AC-01',
-          contracts: document.getElementById('addContracts').value.trim(),
-          given: document.getElementById('addGiven').value.trim(),
-          when: document.getElementById('addWhen').value.trim(),
-          then: document.getElementById('addThen').value.trim()
+          gherkinText
         })
       });
       const data = await res.json();
@@ -1397,10 +1648,7 @@
       if (!res.ok) return showToast('Gagal menambah skenario: ' + data.error);
       currentDraft = data.draft;
       document.getElementById('addTitle').value = '';
-      document.getElementById('addGiven').value = '';
-      document.getElementById('addWhen').value = '';
-      document.getElementById('addThen').value = '';
-      document.getElementById('addContracts').value = '';
+      document.getElementById('addGherkinText').value = '';
       document.getElementById('addScenarioCard').classList.add('hidden');
       renderReviewTab();
       loadDraftList();
@@ -1462,8 +1710,11 @@
       const data = await res.json();
       if (!res.ok) return showToast('Error: ' + data.error);
       currentDraft = data.draft;
+      const staleCount = (currentDraft.scenarios || []).filter(s => s.status === 'STALE').length;
       renderReviewTab();
-      showToast(`Jawaban ${oqId} tersimpan!`);
+      showToast(staleCount > 0
+        ? `Keputusan ${oqId} tersimpan! ${staleCount} skenario terkait ditandai STALE — klik "Regenerate Stale".`
+        : `Keputusan ${oqId} tersimpan!`);
     }
 
     async function renderBuildTab() {
@@ -1478,8 +1729,11 @@
 
       const isBuilt = Boolean(currentDraft.lastBuiltAt);
       const btnPromote = document.getElementById('btnPromoteSuite');
+      const btnPreview = document.getElementById('btnPreviewPromote');
       const btnGoRun = document.getElementById('btnGoToRunTab');
       btnPromote.disabled = !isBuilt;
+      btnPreview.disabled = !isBuilt;
+      document.getElementById('promotePreviewBox').classList.add('hidden');
 
       try {
         const featRes = await fetch('/api/features');
@@ -1569,6 +1823,52 @@
       const data = await res.json();
       if (!res.ok) return showToast('Gagal export docs: ' + data.error);
       showToast('Docs berhasil disinkronkan ke docs/test-cases.xlsx & CSV!');
+    }
+
+    async function previewPromoteDiff() {
+      if (!currentDraft) return;
+      const btn = document.getElementById('btnPreviewPromote');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/promote-preview`);
+        const data = await res.json();
+        if (!res.ok) return showToast('Gagal memuat preview: ' + (data.error || res.statusText));
+        const box = document.getElementById('promotePreviewBox');
+        const body = document.getElementById('promotePreviewBody');
+        box.classList.remove('hidden');
+
+        const filesHtml = (data.files || []).map(f =>
+          `<tr><td><span class="pill ${f.action === 'OVERWRITE' ? 'amber' : 'green'}">${f.action}</span></td><td><code>${escapeHtml(f.targetPath)}</code></td></tr>`
+        ).join('');
+        const dupBadge = (data.duplicateSteps || []).length
+          ? `<span class="pill red">❌ ${data.duplicateSteps.length} Step Duplikat</span>`
+          : '<span class="pill green">✅ Tidak ada konflik step</span>';
+        const contractBadge = (data.unresolvedContracts || 0) > 0
+          ? `<span class="pill amber">⚠️ ${data.unresolvedContracts} Locator Pending Contract</span>`
+          : '<span class="pill green">✅ Semua Locator Tervalidasi</span>';
+        const pkgInfo = data.packageScript
+          ? `<span class="pill ${data.packageScript.action === 'CREATE' ? 'blue' : 'amber'}">${data.packageScript.action}</span> <code>npm run ${escapeHtml(data.packageScript.key)}</code>`
+          : '';
+        const warnHtml = (data.warnings || []).length
+          ? `<div style="margin-top:8px; color:var(--amber);"><strong>Catatan:</strong><ul style="margin:4px 0 0 18px; padding:0;">${data.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>`
+          : '';
+
+        body.innerHTML = `
+          <div class="row" style="margin-bottom:10px;">
+            ${data.ready ? '<span class="pill green">Siap Promote ✅</span>' : '<span class="pill red">Ada Blocker ❌</span>'}
+            ${dupBadge}
+            ${contractBadge}
+          </div>
+          <div style="margin-bottom:10px;"><strong>package.json:</strong> ${pkgInfo}</div>
+          <table>
+            <thead><tr><th>Aksi</th><th>Target File</th></tr></thead>
+            <tbody>${filesHtml}</tbody>
+          </table>
+          ${warnHtml}
+        `;
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function promoteSuite() {
@@ -1752,6 +2052,99 @@
           </div>
         `;
       }).join('');
+    }
+
+    async function runAiFailureTriage() {
+      const btn = document.getElementById('btnAiTriage');
+      btn.disabled = true;
+      btn.textContent = '⏳ Menganalisis...';
+      try {
+        const res = await fetch('/api/allure/triage', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) return showToast('Gagal triage: ' + (data.error || res.statusText));
+        const box = document.getElementById('triageResultBox');
+        const body = document.getElementById('triageBody');
+        box.classList.remove('hidden');
+        document.getElementById('triageTitle').textContent = `🤖 AI Failure Triage (${data.mode === 'ai' ? 'AI Provider' : 'Heuristic'} · ${data.totalFailures} kegagalan)`;
+
+        if (!data.items || data.items.length === 0) {
+          body.innerHTML = '<div style="color:var(--green);">✅ Tidak ada test yang gagal atau broken di hasil Allure terakhir!</div>';
+          return;
+        }
+        const catMeta = {
+          app_bug: { label: '🔴 APP BUG', cls: 'red' },
+          locator: { label: '🔧 LOCATOR', cls: 'amber' },
+          data: { label: '⚙️ DATA', cls: 'purple' },
+          env: { label: '🌐 ENV', cls: 'blue' },
+          flaky: { label: '⚡ FLAKY', cls: 'amber' }
+        };
+        body.innerHTML = data.items.map(it => {
+          const meta = catMeta[it.category] || { label: it.category.toUpperCase(), cls: '' };
+          const locatorAction = it.category === 'locator'
+            ? `<button class="btn sm" style="margin-top:6px;" onclick="switchTab('build')">🔧 Cek UI Contracts di Tab 3 →</button>`
+            : '';
+          return `
+            <div style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:8px; background:var(--surface);">
+              <div class="row-between" style="margin-bottom:4px;">
+                <strong>${escapeHtml(it.scenario)}</strong>
+                <div class="row">
+                  <span class="pill ${meta.cls}">${meta.label}</span>
+                  <span class="pill">${escapeHtml(it.severity)}</span>
+                </div>
+              </div>
+              <div style="font-size:13px; margin-bottom:4px;">${escapeHtml(it.summary)}</div>
+              <div style="font-size:12px; color:#93c5fd;">💡 Saran: ${escapeHtml(it.suggestion)}</div>
+              ${locatorAction}
+            </div>
+          `;
+        }).join('');
+        showToast(`Triage selesai untuk ${data.totalFailures} kegagalan!`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🤖 AI Failure Triage';
+      }
+    }
+
+    async function loadQualityMetrics() {
+      const wrap = document.getElementById('qualityMetricsWrap');
+      try {
+        const res = await fetch('/api/metrics');
+        const m = await res.json();
+        const reasonPills = Object.entries(m.rejectReasons || {}).map(([k, v]) =>
+          `<span class="pill red">${escapeHtml(REJECT_CATEGORY_LABELS[k] || k)}: ${v}</span>`
+        ).join(' ') || '<span style="font-size:12px; color:var(--muted);">Belum ada skenario yang di-reject.</span>';
+
+        const runsHtml = (m.recentRuns || []).length
+          ? `<table style="margin-top:12px;">
+              <thead><tr><th>Fitur</th><th>Provider / Model</th><th>Prompt</th><th>Retries</th><th>Valid / Gagal</th><th>Waktu</th></tr></thead>
+              <tbody>
+                ${m.recentRuns.map(r => `<tr>
+                  <td><code>${escapeHtml(r.feature)}</code></td>
+                  <td>${escapeHtml(r.provider)} (${escapeHtml(r.model || r.cliTool || 'default')})</td>
+                  <td><code>${escapeHtml(r.promptVersion)}</code></td>
+                  <td>${r.attempts}x</td>
+                  <td><span style="color:var(--green);">${r.acceptedCount}</span> / <span style="color:var(--red);">${r.failedCount}</span></td>
+                  <td style="font-size:12px; color:var(--muted);">${new Date(r.createdAt).toLocaleString('id-ID')}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>`
+          : '<p class="sub" style="margin:10px 0 0;">Belum ada riwayat generate AI (v2).</p>';
+
+        wrap.innerHTML = `
+          <div class="kpi-grid" style="margin-bottom:12px;">
+            <div class="kpi"><div class="num" style="color:var(--green);">${m.approvalRate}%</div><div class="lbl">Approval Rate</div></div>
+            <div class="kpi"><div class="num">${m.total}</div><div class="lbl">Total TC (All Drafts)</div></div>
+            <div class="kpi"><div class="num" style="color:var(--green);">${m.approved}</div><div class="lbl">Approved</div></div>
+            <div class="kpi"><div class="num" style="color:var(--red);">${m.rejected}</div><div class="lbl">Rejected</div></div>
+            <div class="kpi"><div class="num" style="color:var(--purple);">${m.stale}</div><div class="lbl">Stale</div></div>
+          </div>
+          <div style="margin-bottom:6px; font-size:12px; color:var(--muted);">Distribusi Alasan Reject (Feedback Loop):</div>
+          <div class="row">${reasonPills}</div>
+          ${runsHtml}
+        `;
+      } catch {
+        wrap.innerHTML = '<p class="sub" style="margin:0;">Gagal memuat quality metrics.</p>';
+      }
     }
 
     // Init

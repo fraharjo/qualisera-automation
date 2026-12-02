@@ -6,18 +6,22 @@ import { ChildProcess, execSync, spawn } from 'child_process';
 import { extractRequirementText } from '../extract-requirement';
 import {
   buildGenerationPrompt,
+  buildStaleRegenerationPrompt,
   DEFAULT_MODELS,
   detectInstalledClis,
   generateWithProvider,
   listProviderModels,
-  parseDraftJson
+  parseDraftJson,
+  PROMPT_VERSION
 } from './ai-provider';
 import { compileApprovedSuite, extractContractsFromScenarios } from './suite-compiler';
-import { promoteFeatureSuite } from './promoter';
+import { previewPromoteDiff, promoteFeatureSuite } from './promoter';
 import { ensurePlatformPrerequisites } from './preflight';
 import { runLiveWebRecon } from './web-recon';
 import { mergeScenariosWithDedup, parseTestCaseFile, titleSimilarity } from './testcase-importer';
-import { AiProviderConfig, AiProviderType, LocalCliTool, StudioDraft, TargetPlatform } from './types';
+import { annotateExistingFeatureMatches, validateScenario } from './validator';
+import { triageAllureFailures } from './failure-triage';
+import { AiProviderConfig, AiProviderType, DraftScenario, GenerationRunMeta, LocalCliTool, RejectCategory, ScenarioDisposition, StudioDraft, TargetPlatform } from './types';
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const ENV_PATH = path.join(ROOT_DIR, '.env');
@@ -416,6 +420,20 @@ export function createStudioServer(): http.Server {
           return;
         }
 
+        const annotated = annotateExistingFeatureMatches(ROOT_DIR, feature, result.payload.scenarios);
+        const existingDraft = loadDraft(feature);
+        const runMeta: GenerationRunMeta = {
+          id: `gen-${Date.now().toString().slice(-6)}`,
+          provider: activeCfg.provider,
+          model: activeCfg.model || activeCfg.cliTool || '',
+          cliTool: activeCfg.cliTool,
+          promptVersion: result.meta.promptVersion,
+          attempts: result.meta.attempts,
+          acceptedCount: result.meta.acceptedCount,
+          failedCount: result.meta.failedCount,
+          createdAt: new Date().toISOString()
+        };
+
         const draft: StudioDraft = {
           feature,
           reqKey,
@@ -425,13 +443,14 @@ export function createStudioServer(): http.Server {
           inDevelopment,
           sourceFile,
           sourceText: requirementText,
-          createdAt: new Date().toISOString(),
+          createdAt: existingDraft?.createdAt || new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-          scenarios: result.payload.scenarios,
-          openQuestions: result.payload.openQuestions
+          scenarios: annotated,
+          openQuestions: result.payload.openQuestions,
+          generationHistory: [...(existingDraft?.generationHistory || []), runMeta]
         };
         saveDraft(draft);
-        sendJson(res, 200, { mode: 'api', draft });
+        sendJson(res, 200, { mode: 'api', draft, meta: runMeta });
         return;
       }
 
@@ -442,7 +461,9 @@ export function createStudioServer(): http.Server {
       }
 
       // /api/drafts/:feature/*
-      const draftMatch = pathname.match(/^\/api\/drafts\/([^/]+)(?:\/(import|review|build|contracts|promote|merge-file))?$/);
+      const draftMatch = pathname.match(
+        /^\/api\/drafts\/([^/]+)(?:\/(import|review|build|contracts|promote|promote-preview|merge-file|regenerate-stale))?$/
+      );
       if (draftMatch) {
         const feature = sanitizeSlug(decodeURIComponent(draftMatch[1]));
         const sub = draftMatch[2];
@@ -460,6 +481,11 @@ export function createStudioServer(): http.Server {
         if (sub === 'import' && req.method === 'POST') {
           const body = JSON.parse(await readBody(req));
           const payload = parseDraftJson(String(body.rawJson || ''));
+          const validatedScenarios = payload.scenarios.map((s) => ({
+            ...s,
+            validationIssues: validateScenario(s)
+          }));
+          const annotated = annotateExistingFeatureMatches(ROOT_DIR, feature, validatedScenarios);
           const existing = loadDraft(feature);
           const draft: StudioDraft = {
             feature,
@@ -472,8 +498,9 @@ export function createStudioServer(): http.Server {
             sourceText: existing?.sourceText || String(body.requirementText || ''),
             createdAt: existing?.createdAt || new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-            scenarios: payload.scenarios,
-            openQuestions: payload.openQuestions
+            scenarios: annotated,
+            openQuestions: payload.openQuestions,
+            generationHistory: existing?.generationHistory
           };
           saveDraft(draft);
           sendJson(res, 200, { draft });
@@ -502,7 +529,20 @@ export function createStudioServer(): http.Server {
             }
           } else if (body.action === 'answer_oq') {
             const oq = draft.openQuestions.find((q) => q.id === body.oqId);
-            if (oq) oq.answer = String(body.answer || '');
+            if (oq) {
+              const prevAns = oq.answer || '';
+              oq.answer = String(body.answer || '').trim();
+              oq.status = oq.answer ? 'answered' : 'open';
+              if (oq.answer && oq.answer !== prevAns) {
+                // Mark linked scenarios as STALE so reviewer can regenerate only impacted TCs
+                for (const sc of draft.scenarios) {
+                  const linked = (sc.clarificationIds || []).includes(oq.id);
+                  if (linked && sc.status !== 'REJECTED') {
+                    sc.status = 'STALE';
+                  }
+                }
+              }
+            }
           } else if (body.action === 'add') {
             const title = String(body.title || '').trim();
             if (!title) {
@@ -521,7 +561,7 @@ export function createStudioServer(): http.Server {
             }
             const bucket = ['Positive', 'Negative', 'Edge'].includes(body.bucket) ? body.bucket : 'Positive';
             const priority = ['p0', 'p1', 'p2'].includes(body.priority) ? body.priority : 'p1';
-            const disposition = body.disposition === 'manual' ? 'manual' : 'automated';
+            const disposition: ScenarioDisposition = body.disposition === 'manual' ? 'manual' : 'automated';
             const rawAc = String(body.acRef || 'AC-01').trim().replace(/^@/, '');
             const acRef = /^AC-\d{2}$/.test(rawAc) || rawAc === 'derived' ? rawAc : 'AC-01';
             const splitLines = (v: unknown, fallback: string) =>
@@ -537,7 +577,63 @@ export function createStudioServer(): http.Server {
                       .filter(Boolean)
                   : [fallback];
 
-            draft.scenarios.push({
+            let parsedGiven: string[];
+            let parsedWhen: string[];
+            let parsedThen: string[];
+
+            if (typeof body.gherkinText === 'string' && body.gherkinText.trim()) {
+              const g: string[] = [];
+              const w: string[] = [];
+              const t: string[] = [];
+              let active: 'given' | 'when' | 'then' | null = null;
+              const lines = body.gherkinText
+                .split(/\r?\n/)
+                .map((l: string) => l.trim())
+                .filter(Boolean);
+
+              for (const line of lines) {
+                if (/^(?:given|dengan|diberikan)\s+/i.test(line)) {
+                  active = 'given';
+                  g.push(line.replace(/^(?:given|dengan|diberikan)\s+/i, '').trim());
+                } else if (/^(?:when|ketika|saat)\s+/i.test(line)) {
+                  active = 'when';
+                  w.push(line.replace(/^(?:when|ketika|saat)\s+/i, '').trim());
+                } else if (/^(?:then|maka)\s+/i.test(line)) {
+                  active = 'then';
+                  t.push(line.replace(/^(?:then|maka)\s+/i, '').trim());
+                } else if (/^(?:and|but|dan|tetapi|\*)\s+/i.test(line)) {
+                  const text = line.replace(/^(?:and|but|dan|tetapi|\*)\s+/i, '').trim();
+                  if (active === 'given') g.push(text);
+                  else if (active === 'then') t.push(text);
+                  else w.push(text);
+                } else if (active === 'given') {
+                  g.push(line);
+                } else if (active === 'when') {
+                  w.push(line);
+                } else if (active === 'then') {
+                  t.push(line);
+                } else if (g.length === 0) {
+                  active = 'given';
+                  g.push(line);
+                } else if (w.length === 0) {
+                  active = 'when';
+                  w.push(line);
+                } else {
+                  active = 'then';
+                  t.push(line);
+                }
+              }
+
+              parsedGiven = g.length ? g : [`User berada pada halaman ${draft.feature}`];
+              parsedWhen = w.length ? w : [`User menjalankan aksi ${title}`];
+              parsedThen = t.length ? t : [`Sistem menampilkan hasil sesuai ekspektasi`];
+            } else {
+              parsedGiven = splitLines(body.given, `User berada pada halaman ${draft.feature}`);
+              parsedWhen = splitLines(body.when, `User menjalankan aksi ${title}`);
+              parsedThen = splitLines(body.then, `Sistem menampilkan hasil sesuai ekspektasi`);
+            }
+
+            const newScenario: DraftScenario = {
               id: `${draft.feature.toUpperCase()}-M${String(draft.scenarios.length + 1).padStart(2, '0')}`,
               acRef,
               bucket,
@@ -545,38 +641,49 @@ export function createStudioServer(): http.Server {
               channel: body.channel === 'API' ? 'API' : 'UI',
               priority,
               disposition,
-              typeTag: bucket === 'Negative' ? '@negative' : bucket === 'Edge' ? '@functional' : '@positive',
+              typeTag: bucket === 'Negative' ? '@negative' : bucket === 'Edge' ? '@bva' : '@positive',
               title,
-              given: splitLines(body.given, `User berada pada halaman ${draft.feature}`),
-              when: splitLines(body.when, `User menjalankan aksi ${title}`),
-              then: splitLines(body.then, `Sistem menampilkan hasil sesuai ekspektasi`),
+              given: parsedGiven,
+              when: parsedWhen,
+              then: parsedThen,
               contracts: String(body.contracts || '')
                 .split(',')
                 .map((c) => c.trim())
                 .filter(Boolean),
               status: 'APPROVED',
               notes: 'Added manually in QA Studio'
-            });
+            };
+            const annotated = annotateExistingFeatureMatches(ROOT_DIR, draft.feature, [
+              { ...newScenario, validationIssues: validateScenario(newScenario) }
+            ]);
+            draft.scenarios.push(annotated[0]);
           } else if (body.action === 'update') {
             const sc = draft.scenarios.find((s) => s.id === body.scenarioId);
             if (!sc) {
               sendJson(res, 404, { error: `Skenario "${body.scenarioId}" tidak ditemukan.` });
               return;
             }
-            if (body.status && ['PENDING', 'APPROVED', 'REJECTED'].includes(body.status)) {
+            if (body.status && ['PENDING', 'APPROVED', 'REJECTED', 'STALE'].includes(body.status)) {
               sc.status = body.status;
+            }
+            if (body.rejectCategory !== undefined) {
+              sc.rejectCategory = body.rejectCategory as RejectCategory;
             }
             if (body.rejectReason !== undefined) sc.rejectReason = String(body.rejectReason);
             if (body.title !== undefined) sc.title = String(body.title).trim();
-            if (Array.isArray(body.given)) sc.given = body.given.map(String);
-            if (Array.isArray(body.when)) sc.when = body.when.map(String);
-            if (Array.isArray(body.then)) sc.then = body.then.map(String);
+            if (Array.isArray(body.given)) sc.given = body.given.map(String).filter(Boolean);
+            if (Array.isArray(body.when)) sc.when = body.when.map(String).filter(Boolean);
+            if (Array.isArray(body.then)) sc.then = body.then.map(String).filter(Boolean);
+            if (body.bucket && ['Positive', 'Negative', 'Edge'].includes(body.bucket)) {
+              sc.bucket = body.bucket;
+            }
             if (body.disposition && ['automated', 'manual'].includes(body.disposition)) {
               sc.disposition = body.disposition;
             }
             if (body.priority && ['p0', 'p1', 'p2'].includes(body.priority)) {
               sc.priority = body.priority;
             }
+            sc.validationIssues = validateScenario(sc);
           }
 
           saveDraft(draft);
@@ -608,6 +715,73 @@ export function createStudioServer(): http.Server {
           const approved = draft.scenarios.filter((s) => s.status === 'APPROVED');
           const contracts = extractContractsFromScenarios(draft.feature, approved.length ? approved : draft.scenarios);
           sendJson(res, 200, { contracts });
+          return;
+        }
+
+        if (sub === 'promote-preview' && req.method === 'GET') {
+          const draft = loadDraft(feature);
+          if (!draft) {
+            sendJson(res, 404, { error: `Draft "${feature}" tidak ditemukan.` });
+            return;
+          }
+          const preview = previewPromoteDiff(ROOT_DIR, draft.feature, draft.platform);
+          sendJson(res, 200, preview);
+          return;
+        }
+
+        if (sub === 'regenerate-stale' && req.method === 'POST') {
+          const draft = loadDraft(feature);
+          if (!draft) {
+            sendJson(res, 404, { error: `Draft "${feature}" tidak ditemukan.` });
+            return;
+          }
+          const staleList = draft.scenarios.filter((s) => s.status === 'STALE');
+          if (staleList.length === 0) {
+            sendJson(res, 400, { error: 'Tidak ada skenario berstatus STALE untuk diregenerate.' });
+            return;
+          }
+          const cfg = getActiveAiConfig();
+          const regenPrompt = buildStaleRegenerationPrompt(draft, staleList);
+          const result = await generateWithProvider(cfg, regenPrompt);
+          if (result.mode === 'manual') {
+            sendJson(res, 200, { mode: 'manual', prompt: result.prompt });
+            return;
+          }
+          const updatedMap = new Map(result.payload.scenarios.map((s) => [s.id, s]));
+          draft.scenarios = draft.scenarios.map((sc) => {
+            if (sc.status !== 'STALE') return sc;
+            const replacement = updatedMap.get(sc.id) || result.payload.scenarios.shift();
+            if (!replacement) return { ...sc, status: 'PENDING' };
+            return {
+              ...sc,
+              title: replacement.title,
+              given: replacement.given,
+              when: replacement.when,
+              then: replacement.then,
+              contracts: replacement.contracts.length ? replacement.contracts : sc.contracts,
+              confidence: replacement.confidence ?? sc.confidence,
+              validationIssues: replacement.validationIssues || [],
+              status: 'PENDING',
+              version: (sc.version || 1) + 1
+            };
+          });
+          draft.scenarios = annotateExistingFeatureMatches(ROOT_DIR, draft.feature, draft.scenarios);
+          draft.generationHistory = [
+            ...(draft.generationHistory || []),
+            {
+              id: `regen-${Date.now().toString().slice(-6)}`,
+              provider: cfg.provider,
+              model: cfg.model || cfg.cliTool || '',
+              cliTool: cfg.cliTool,
+              promptVersion: PROMPT_VERSION,
+              attempts: result.meta.attempts,
+              acceptedCount: result.meta.acceptedCount,
+              failedCount: result.meta.failedCount,
+              createdAt: new Date().toISOString()
+            }
+          ];
+          saveDraft(draft);
+          sendJson(res, 200, { mode: 'api', draft, regeneratedCount: staleList.length });
           return;
         }
 
@@ -914,6 +1088,58 @@ export function createStudioServer(): http.Server {
         const rank: Record<string, number> = { failed: 0, broken: 1, skipped: 2, passed: 3 };
         items.sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
         sendJson(res, 200, { counts, items });
+        return;
+      }
+
+      // POST /api/allure/triage (AI / Heuristic failure classification)
+      if (pathname === '/api/allure/triage' && req.method === 'POST') {
+        const report = await triageAllureFailures(ROOT_DIR, getActiveAiConfig());
+        sendJson(res, 200, report);
+        return;
+      }
+
+      // GET /api/metrics (Approval rate, reject reason breakdown, generation history)
+      if (pathname === '/api/metrics' && req.method === 'GET') {
+        const summaries = listDrafts();
+        let total = 0;
+        let approved = 0;
+        let rejected = 0;
+        let pending = 0;
+        let stale = 0;
+        const rejectReasons: Record<string, number> = {};
+        const recentRuns: Array<GenerationRunMeta & { feature: string }> = [];
+
+        for (const s of summaries) {
+          const d = loadDraft(s.feature);
+          if (!d) continue;
+          for (const sc of d.scenarios) {
+            total += 1;
+            if (sc.status === 'APPROVED') approved += 1;
+            else if (sc.status === 'REJECTED') {
+              rejected += 1;
+              const cat = sc.rejectCategory || 'other';
+              rejectReasons[cat] = (rejectReasons[cat] || 0) + 1;
+            } else if (sc.status === 'STALE') stale += 1;
+            else pending += 1;
+          }
+          for (const g of d.generationHistory || []) {
+            recentRuns.push({ ...g, feature: d.feature });
+          }
+        }
+        recentRuns.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const reviewed = approved + rejected;
+        const approvalRate = reviewed > 0 ? Math.round((approved / reviewed) * 100) : 0;
+
+        sendJson(res, 200, {
+          total,
+          approved,
+          rejected,
+          pending,
+          stale,
+          approvalRate,
+          rejectReasons,
+          recentRuns: recentRuns.slice(0, 10)
+        });
         return;
       }
 
