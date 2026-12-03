@@ -1178,7 +1178,7 @@ export function createStudioServer(): http.Server {
 
       // POST /api/docs/export
       if (pathname === '/api/docs/export' && req.method === 'POST') {
-        const output = execSync('npx ts-node scripts/generate-docs.ts', {
+        const output = execSync('npx ts-node scripts/generate-docs.ts --include-generated', {
           cwd: ROOT_DIR,
           encoding: 'utf-8',
           stdio: ['ignore', 'pipe', 'pipe']

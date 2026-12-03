@@ -22,21 +22,46 @@ const MODULES_MAP: Record<string, string> = {
 
 function parseFeatureFiles(): TestCase[] {
   const featuresBaseDir = path.join(__dirname, '../features');
+  const generatedBaseDir = path.join(__dirname, '../generated');
   const testCases: TestCase[] = [];
   let tcCounter = 1;
 
   const onlyArg = process.argv.find((a) => a.startsWith('--only='));
   const onlyModules = onlyArg ? onlyArg.replace('--only=', '').split(',').map((s) => s.trim()) : null;
+  const includeGenerated = process.argv.includes('--include-generated');
 
-  const modules = fs.readdirSync(featuresBaseDir).filter((file) => {
-    if (onlyModules && !onlyModules.includes(file)) return false;
-    return fs.statSync(path.join(featuresBaseDir, file)).isDirectory();
-  });
+  const sources: Array<{ mod: string; modDir: string }> = [];
+  const seenModules = new Set<string>();
 
-  for (const mod of modules) {
-    const modDir = path.join(featuresBaseDir, mod, 'features');
-    if (!fs.existsSync(modDir)) continue;
+  if (fs.existsSync(featuresBaseDir)) {
+    const modules = fs.readdirSync(featuresBaseDir).filter((file) => {
+      if (onlyModules && !onlyModules.includes(file)) return false;
+      return fs.statSync(path.join(featuresBaseDir, file)).isDirectory();
+    });
+    for (const mod of modules) {
+      const modDir = path.join(featuresBaseDir, mod, 'features');
+      if (fs.existsSync(modDir)) {
+        sources.push({ mod, modDir });
+        seenModules.add(mod);
+      }
+    }
+  }
 
+  if (includeGenerated && fs.existsSync(generatedBaseDir)) {
+    const genModules = fs.readdirSync(generatedBaseDir).filter((file) => {
+      if (seenModules.has(file)) return false;
+      if (onlyModules && !onlyModules.includes(file)) return false;
+      return fs.statSync(path.join(generatedBaseDir, file)).isDirectory();
+    });
+    for (const mod of genModules) {
+      const modDir = path.join(generatedBaseDir, mod);
+      if (fs.readdirSync(modDir).some((f) => f.endsWith('.feature'))) {
+        sources.push({ mod, modDir });
+      }
+    }
+  }
+
+  for (const { mod, modDir } of sources) {
     const featureFiles = fs.readdirSync(modDir).filter((f) => f.endsWith('.feature'));
 
     for (const ff of featureFiles) {
