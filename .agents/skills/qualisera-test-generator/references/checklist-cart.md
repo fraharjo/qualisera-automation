@@ -11,12 +11,12 @@ Read this reference **only** when the requirement covers a shopping cart, mini-c
 - **Merging rules**: Different products or same product with **different** variants create separate rows; same product with the **same** variant increments quantity instead of duplicating rows.
 - **Quantity & totals**: Incrementing/decrementing updates line subtotal and cart total accurately (`total === sum(subtotals)`); currency formatting is consistent.
 - **Remove item & empty state**: Removing an item updates total and badge; removing the last item transitions cleanly to the empty state with a "Shop / Browse" CTA and disables/hides Checkout.
-- **Persistence & guest merge**: Cart persists across page reload and closing/reopening a tab; logging in after adding items as a guest preserves or merges items cleanly.
+- **Persistence & guest merge**: Cart persists across page reload and closing/reopening a tab; logging in after adding items as a guest follows the exact AC-defined rule (e.g., merges guest items into the member cart summing matching SKUs, OR replaces/preserves per AC — never write an ambiguous "preserves or merges" `Then`; if AC is silent, tag `@blocked` with a concrete `(Recommended)` `Then`).
 - **Mini-cart ↔ `/cart` parity**: Cart drawer and full cart page show identical items, quantities, and totals.
 
 ## 2. Negative & Edge Cases
 
-- **Invalid quantities**: `0`, negative, decimal, non-numeric, or extreme values (`99999`) are rejected or clamped cleanly.
+- **Invalid quantities**: `0`, negative, decimal, non-numeric, or extreme values (`99999`) follow the exact AC-defined outcome (e.g., rejected with validation error, OR clamped to the AC min/max bound — never write an ambiguous "rejected or clamped" `Then`; if AC is silent, tag `@blocked` with a concrete `(Recommended)` `Then`).
 - **Stock ceiling**: Attempting to exceed available stock shows a clear message and caps quantity at available stock.
 - **Rapid updates**: Fast repeated `+`/`-` clicks do not cause race conditions or wrong final totals.
 - **Stale product / price / stock**: Product deleted, out of stock, or repriced after being added to cart surfaces a clear warning/update and blocks checkout when unfulfillable.

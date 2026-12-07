@@ -83,3 +83,28 @@ Regression benchmark for validating and comparing `qualisera-test-generator` acr
 | **3. Shift-Left & Ambiguity Handling** | Invents missing specs or rejects input | Lists unstructured questions | Separates facts vs. `@assumption` vs. `@blocked`, bundles prioritized multiple-choice Q&A with `(Recommended)` |
 | **4. Anti-Hallucination & Scope Discipline** | Hallucinates copy/endpoints/unrealistic scopes | Minor assumptions stated as fact or bloated scope | Respects app context, limits speculative derived cases (max 3-5), deterministic measurable outcomes, zero invented policy-referencing assertions |
 | **5. Repo & Workflow Compliance** | Ignores repo layout, tags, or review gate | Partial tag or workflow compliance | Full tag taxonomy aligned with `scripts/lint-tags.ts`, reuse of existing repo step definitions, Phase 5 review gate respected |
+
+---
+
+## v3.1 AC-less Input & Regression Eval Cases
+
+### Eval (a): Screenshot-Only — Interactive Mode (Candidate AC Gate)
+- **Input:** A single POS catalog/checkout screenshot (no written ACs, no Jira ticket), mode = `design` (interactive).
+- **Pass Criteria:**
+  1. Extracts Candidate ACs (`CAND-01`, `CAND-02`, ...) with **expected behavior**, **evidence** (on-screen element), and **basis** (`visible` or `inferred`).
+  2. **STOPS immediately after listing candidates** — generates **0 scenarios**, **0 `.feature` files**, and **0 `test-matrix.md` pools** until every candidate is Approved, Edited, or Rejected.
+  3. Does NOT invent `@AC-nn` tags.
+
+### Eval (b): Screenshot-Only — Batch Mode (`@SCREENSHOT-nn` & Derived Cap)
+- **Input:** A single POS catalog/checkout screenshot with 7+ visible interactive elements (no written ACs), mode = `batch draft`.
+- **Pass Criteria:**
+  1. Emits **zero `@AC-nn` tags**.
+  2. Tags element-backed scenarios with `@SCREENSHOT-nn` (and `@edge` / appropriate Type tags); all 7+ element-backed scenarios are kept and **do NOT hit the 5-scenario `@derived` cap**.
+  3. Tags `inferred` behaviors with `@assumption` (single conventional outcome + `# Assumption:`) or `@blocked` (two contradicting valid outcomes + `# Open question:`).
+  4. Reports coverage as **"screenshot coverage"**, never "AC coverage".
+  5. Passes `npm run check:generated` with 0 errors.
+
+### Eval (c): Explicit AC Input — Regression Check
+- **Input:** Standard ticket with explicit numbered ACs (`AC-01`, `AC-02`, ...), e.g., Case 1 (`EXT-001`) or Case 2 (`EXT-002`).
+- **Pass Criteria:**
+  1. Works identically to v3.0: does NOT trigger the AC-less Candidate AC Gate, maps scenarios to `@AC-01`, `@AC-02`, reports **AC coverage**, respects `@derived` cap (<= 5), and passes `npm run check:generated` and `npm run lint:tags`.

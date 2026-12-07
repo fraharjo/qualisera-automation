@@ -1,6 +1,6 @@
 # Reading requirement sources
 
-Contents: general rules, Jira, Figma, PRD or free text, when a source is unreadable, input template.
+Contents: general rules, Jira, Figma, Screenshots & live URLs (no explicit ACs), PRD or free text, when a source is unreadable, input template.
 
 ## General rules
 
@@ -39,6 +39,28 @@ Design-specific scenario prompts:
 - Every state present in the design is a scenario source. Every state **missing** from the design (no error state, no empty state) is an open question.
 - Compare copy and behavior in the design with the ACs; differences are conflicts to report.
 - Figma has no selectors. Do not infer ids from layer names unless the team has agreed a naming convention; otherwise stub them and request ids from developers.
+
+## Screenshots & live URLs (input without explicit ACs)
+
+When the input is only screenshots, Figma frames without written ACs, or a live/staging URL (e.g., `requirements/inputs/<feature>/live-spec.md`):
+
+1. **Extract Candidate ACs (`CAND-nn`) first** instead of jumping to scenarios:
+   - **ID**: `CAND-01`, `CAND-02`, ...
+   - **Expected behavior**: concrete, testable statement.
+   - **Evidence**: exact visible element, label, route, or DOM/UI cue.
+   - **Basis**:
+     - `visible` — directly observable on screen (e.g., button label, visible validation hint, navigation tab, empty-state copy).
+     - `inferred` — deduced behavior not explicitly shown (e.g., server-side uniqueness, session expiry, error fallback, markup calculation).
+2. **Interactive modes (`design`, `draft`, `full`)**:
+   - Present the Candidate AC table (prioritizing `inferred` items for careful review) and **STOP**.
+   - Do not generate scenarios until every candidate is **Approved**, **Edited**, or **Rejected**.
+   - Approved/edited candidates become `AC-nn` with source `"user-confirmed from CAND-nn"`. Rejected candidates are excluded.
+3. **Batch mode (`batch`)**:
+   - Never emit `@AC-nn` without user approval.
+   - Tag element-backed scenarios with `@SCREENSHOT-nn`.
+   - Add `@assumption` for `inferred` items with a single conventional outcome, or `@blocked` when two or more valid outcomes conflict.
+   - Use `@derived` only for cross-cutting scenarios with neither an AC nor a directly linked on-screen element (max 5 per feature).
+   - Label the coverage summary **"screenshot coverage"**, never "AC coverage".
 
 ## PRD or free-text requirement
 

@@ -35,7 +35,7 @@ When conditions interact (e.g. balance x amount x PIN) and `n <= 4`, enumerate a
 - Numeric and financial inputs: 0, negative, decimals, non-numeric, empty.
 - Fee and balance (only if the AC defines a fee or balance): `total debit = amount + fee`; test `balance = total - 1` (invalid), `balance = total` (valid), `balance = total + 1`.
 - Time boundaries: `limit - 1`, `limit`, `limit + 1` in the AC's unit (a lock ending at 15:00 means test 14:59 and 15:00). These need a controllable clock (device clock, mocked or seeded server time). If none exists, mark `@manual` or `@blocked` and add clock control to the testability requests. Never plan to wait in real time.
-- **Pair Boundary Testing for Window Limits**: When testing rolling periods or calendar caps (e.g. 24 months), split into two separate scenarios: (1) inside boundary (month 24) must be accepted/displayed, (2) outside boundary (month 25) must be excluded/rejected.
+- **Pair Boundary Testing for Window Limits**: Follow the canonical Pair Boundary Rule in [references/test-design-techniques.md](test-design-techniques.md#pair-boundary-rule-for-rolling--window-limits) (do not duplicate the rule text here).
 - Mobile `maxLength` (only when the AC states a limit): native Appium inputs silently truncate, so assert that the field value length equals the limit instead of expecting an error alert.
 
 ## 7. State transitions and lockout
@@ -63,7 +63,7 @@ To ensure precise fault localization in automated test runs, avoid bundling all 
 
 ## 11. Overlays, modals, and navigation lifecycle (Universal)
 Applies to any overlay UI element: Dialogs, Bottom Sheets, Drawers, Lightboxes, Modals, Popovers, and Native Share Sheets.
-- **Triple Exit Rule**: Every overlay must have test scenarios verifying all available exit mechanisms:
+- **Triple Exit Rule**: Every overlay must have test scenarios verifying each available exit mechanism against the requirement — explicitly asserting that each mechanism **must close** the overlay OR **must keep it open** (e.g., non-dismissible/blocking confirmation modals must stay open on backdrop tap or system back):
   1. *Explicit Control*: Tapping Close `X`, Cancel, or Done button.
   2. *Backdrop / Scrim Tap*: Clicking or tapping outside the modal boundary on the dimmed backdrop.
   3. *System / Hardware Back*: Triggering system navigation (Android `driver.back()`, iOS swipe-from-edge gesture, or Web `Escape` key).

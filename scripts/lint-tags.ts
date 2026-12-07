@@ -82,6 +82,14 @@ for (const { displayPath, fullPath } of targetFiles) {
         if (!hasRunner) missing.push('Runner filter tag (@smoke, @regression, or @e2e)');
       }
 
+      // Rule 5: Recognize valid traceability & type tags including @SCREENSHOT-nn and @edge
+      const invalidScreenshotTags = effectiveTags.filter(
+        (t) => t.startsWith('@SCREENSHOT-') && !/^@SCREENSHOT-\d{2}$/.test(t)
+      );
+      if (invalidScreenshotTags.length > 0) {
+        missing.push(`Valid @SCREENSHOT-nn format (found: ${invalidScreenshotTags.join(', ')})`);
+      }
+
       if (missing.length > 0) {
         violations.push({
           file: displayPath,

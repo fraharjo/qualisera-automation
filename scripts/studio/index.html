@@ -369,6 +369,22 @@
           <button id="btnGenerate" class="btn primary" onclick="generateScenarios()">✨ Generate Draft Scenarios</button>
           <span id="genSpinner" style="font-size:13px; color:var(--muted);"></span>
         </div>
+        <div id="candidateGateHint" style="font-size:12px; color:var(--amber); margin-top:8px;" class="hidden"></div>
+      </div>
+
+      <!-- Candidate AC Review Gate (Screenshot / Live URL without explicit ACs) -->
+      <div id="candidateGateCard" class="card hidden">
+        <div class="row-between" style="margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;">🛡️ Candidate AC Review Gate (Input Tanpa AC)</h2>
+            <p class="sub" style="margin:4px 0 0;">Review setiap kandidat (<strong>Approve</strong> / <strong>Edit</strong> / <strong>Reject</strong>) sebelum generate skenario. Kandidat <code>inferred</code> ditampilkan paling atas dan <strong>tidak ikut Approve All</strong>.</p>
+          </div>
+          <div class="row">
+            <span id="candGateSummary" class="pill blue">0/0 reviewed</span>
+            <button id="btnApproveAllVisible" class="btn sm green" onclick="approveAllVisibleCandidatesUi()">✅ Approve All Visible</button>
+          </div>
+        </div>
+        <div id="candidateGateList" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
       </div>
 
       <!-- Zero-API-Key Chat Bridge Panel -->
@@ -1061,7 +1077,13 @@
         document.getElementById('inReqText').value = data.specMarkdown;
         const s = data.summary;
         status.textContent = `Selesai ✅ (${s.inputsCount} input, ${s.buttonsCount} tombol, ${s.apiCount} API, ${s.anomaliesCount} anomali → ${data.savedPath})`;
-        showToast('Live Web Recon selesai! Hasil scan masuk ke kotak Requirement.');
+        if (data.draft) {
+          currentDraft = data.draft;
+          localStorage.setItem('studio.activeFeature', currentDraft.feature);
+          await loadDraftList();
+          renderCandidateGate();
+        }
+        showToast('Live Web Recon selesai! Review kandidat AC (CAND-nn) sebelum generate skenario.');
       } finally {
         btn.disabled = false;
       }
@@ -1099,16 +1121,155 @@
       if (prev) sel.value = prev;
     }
 
-    async function selectDraftFromDropdown() {
+    async function selectDraftFromDropdown(stayOnCurrentTab = false) {
       const f = document.getElementById('draftSelector').value;
       if (!f) return;
       const res = await fetch(`/api/drafts/${encodeURIComponent(f)}`);
       if (!res.ok) return;
       const data = await res.json();
       currentDraft = data.draft;
+      localStorage.setItem('studio.activeFeature', currentDraft.feature);
+      document.getElementById('inFeature').value = currentDraft.feature || '';
+      document.getElementById('inReqKey').value = currentDraft.reqKey || '';
+      if (currentDraft.platform) document.getElementById('inPlatform').value = currentDraft.platform;
+      if (currentDraft.targetUrl) document.getElementById('inTargetUrl').value = currentDraft.targetUrl;
+      if (currentDraft.sourceText) document.getElementById('inReqText').value = currentDraft.sourceText;
+      renderCandidateGate();
       renderReviewTab();
       renderBuildTab();
-      switchTab('review');
+      if (!stayOnCurrentTab) {
+        const hasPendingCands = (currentDraft.candidates || []).some((c) => c.status === 'PENDING');
+        switchTab(hasPendingCands && currentDraft.scenarios.length === 0 ? 'generate' : 'review');
+      }
+    }
+
+    function renderCandidateGate() {
+      const card = document.getElementById('candidateGateCard');
+      const list = document.getElementById('candidateGateList');
+      const summary = document.getElementById('candGateSummary');
+      const hint = document.getElementById('candidateGateHint');
+      const btnGen = document.getElementById('btnGenerate');
+      const btnApproveVisible = document.getElementById('btnApproveAllVisible');
+
+      const cands = currentDraft?.candidates || [];
+      if (!cands.length) {
+        card.classList.add('hidden');
+        hint.classList.add('hidden');
+        btnGen.disabled = false;
+        return;
+      }
+
+      card.classList.remove('hidden');
+      const sorted = [...cands].sort((a, b) => {
+        if (a.basis !== b.basis) return a.basis === 'inferred' ? -1 : 1;
+        return a.id.localeCompare(b.id, undefined, { numeric: true });
+      });
+
+      const pendingCount = sorted.filter((c) => c.status === 'PENDING').length;
+      const approvedCount = sorted.filter((c) => c.status === 'APPROVED').length;
+      const rejectedCount = sorted.filter((c) => c.status === 'REJECTED').length;
+      const pendingVisibleCount = sorted.filter((c) => c.basis === 'visible' && c.status === 'PENDING').length;
+
+      summary.textContent = `${approvedCount} Approved • ${rejectedCount} Rejected • ${pendingCount} Pending`;
+      btnApproveVisible.disabled = pendingVisibleCount === 0;
+
+      if (pendingCount > 0) {
+        btnGen.disabled = true;
+        hint.classList.remove('hidden');
+        hint.textContent = `⚠️ Gate aktif: masih ada ${pendingCount} kandidat AC berstatus PENDING. Review semua kandidat sebelum generate skenario.`;
+      } else if (approvedCount === 0) {
+        btnGen.disabled = true;
+        hint.classList.remove('hidden');
+        hint.textContent = '⚠️ Gate aktif: minimal 1 kandidat AC harus di-Approve sebelum generate skenario.';
+      } else {
+        btnGen.disabled = false;
+        hint.classList.add('hidden');
+      }
+
+      list.innerHTML = sorted.map((c) => {
+        const basisPill = c.basis === 'inferred'
+          ? '<span class="pill amber">INFERRED (wajib review manual)</span>'
+          : '<span class="pill blue">VISIBLE</span>';
+        const statusPill = c.status === 'APPROVED'
+          ? `<span class="pill green">APPROVED → ${escapeHtml(c.approvedAcId || 'AC')}</span>`
+          : c.status === 'REJECTED'
+          ? '<span class="pill red">REJECTED</span>'
+          : '<span class="pill">PENDING</span>';
+        return `
+          <div style="border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:rgba(255,255,255,0.02);">
+            <div class="row-between" style="margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+              <div class="row" style="gap:6px;">
+                <strong><code>${escapeHtml(c.id)}</code></strong>
+                ${basisPill}
+                ${statusPill}
+              </div>
+              <div class="row" style="gap:6px;">
+                <button class="btn sm green" onclick="decideCandidate('${escapeHtml(c.id)}', 'approve')">Approve</button>
+                <button class="btn sm" onclick="editCandidate('${escapeHtml(c.id)}')">Edit</button>
+                <button class="btn sm red" onclick="decideCandidate('${escapeHtml(c.id)}', 'reject')">Reject</button>
+              </div>
+            </div>
+            <div style="font-size:13px; margin-bottom:4px;">${escapeHtml(c.expectedBehavior)}</div>
+            <div style="font-size:12px; color:var(--muted);">Bukti: ${escapeHtml(c.evidence)}${c.sourceNote ? ` • <em>${escapeHtml(c.sourceNote)}</em>` : ''}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function decideCandidate(candId, action) {
+      if (!currentDraft?.feature) return;
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/candidates`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ candId, action })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error: ' + (data.error || 'Gagal update kandidat'));
+      currentDraft = data.draft;
+      renderCandidateGate();
+      renderReviewTab();
+      if (data.staledScenarioIds?.length) {
+        showToast(`Kandidat ${candId} diubah — ${data.staledScenarioIds.length} skenario terkait ditandai STALE (${data.staledScenarioIds.join(', ')}).`);
+      } else {
+        showToast(`Kandidat ${candId} diperbarui (${action.toUpperCase()}).`);
+      }
+    }
+
+    async function editCandidate(candId) {
+      if (!currentDraft?.feature) return;
+      const cand = (currentDraft.candidates || []).find((c) => c.id === candId);
+      if (!cand) return;
+      const nextText = prompt(`Edit perilaku yang diharapkan untuk ${candId}:`, cand.expectedBehavior);
+      if (nextText === null || !nextText.trim()) return;
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/candidates`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ candId, expectedBehavior: nextText.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error: ' + (data.error || 'Gagal edit kandidat'));
+      currentDraft = data.draft;
+      renderCandidateGate();
+      renderReviewTab();
+      if (data.staledScenarioIds?.length) {
+        showToast(`Kandidat ${candId} diedit — ${data.staledScenarioIds.length} skenario terkait ditandai STALE.`);
+      } else {
+        showToast(`Kandidat ${candId} berhasil diedit.`);
+      }
+    }
+
+    async function approveAllVisibleCandidatesUi() {
+      if (!currentDraft?.feature) return;
+      const res = await fetch(`/api/drafts/${encodeURIComponent(currentDraft.feature)}/candidates`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'approve_all_visible' })
+      });
+      const data = await res.json();
+      if (!res.ok) return showToast('Error: ' + (data.error || 'Gagal approve kandidat visible'));
+      currentDraft = data.draft;
+      renderCandidateGate();
+      showToast('Semua kandidat VISIBLE di-Approve (kandidat INFERRED tetap perlu review manual).');
     }
 
     function fileToBase64(file) {
@@ -1153,7 +1314,22 @@
       lastUploadedReq = data.savedPath;
       document.getElementById('inReqText').value = data.extractedText;
       document.getElementById('reqUploadStatus').textContent = `Tersimpan & diekstrak (${data.extractedText.length} karakter) ✅`;
-      showToast('Dokumen requirement berhasil diekstrak!');
+      if (data.draft && data.inputSourceType === 'screenshot' && data.visionExtracted) {
+        currentDraft = data.draft;
+        localStorage.setItem('studio.activeFeature', currentDraft.feature);
+        await loadDraftList();
+        renderCandidateGate();
+        showToast(`Screenshot diekstrak menjadi ${(data.candidates || []).length} kandidat AC! Review dulu sebelum generate.`);
+      } else if (data.visionExtracted === false) {
+        if (currentDraft && currentDraft.feature === feature) {
+          currentDraft.candidates = [];
+          currentDraft.inputSourceType = 'ac';
+        }
+        renderCandidateGate();
+        showToast('Mode saat ini tidak memakai Vision API key — silakan tulis/paste AC langsung di kotak requirement.');
+      } else {
+        showToast('Dokumen requirement berhasil diekstrak!');
+      }
     }
 
     async function uploadApk() {
@@ -1212,11 +1388,18 @@
             provider: chosenProvider,
             model: chosenModel,
             cliTool: document.getElementById('quickCliTool')?.value || 'gemini',
+            inputSourceType: currentDraft?.feature === feature ? currentDraft?.inputSourceType : undefined,
             requirementText
           })
         });
         const data = await res.json();
         if (!res.ok) {
+          if (data.code === 'CANDIDATE_GATE_BLOCKED' && data.draft) {
+            currentDraft = data.draft;
+            localStorage.setItem('studio.activeFeature', currentDraft.feature);
+            await loadDraftList();
+            renderCandidateGate();
+          }
           showToast('Error: ' + (data.error || 'Gagal generate'));
           return;
         }
@@ -1802,9 +1985,21 @@
         const data = await res.json();
         if (!res.ok) return showToast('Build gagal: ' + data.error);
         currentDraft = data.draft;
-        document.getElementById('buildFilesText').textContent = 'Output: ' + (data.files || []).join(', ');
+        const bind = data.autoBindSummary;
+        let summaryHtml = 'Output: ' + (data.files || []).join(', ');
+        if (bind) {
+          summaryHtml += ` | Auto-Bind DOM: ${bind.matchedElements} elemen cocok, ${bind.unmatchedElements} perlu tinjau | Steps: ${bind.implementedSteps} terimplementasi, ${bind.pendingReviewSteps} pending review`;
+          if (bind.reconError) {
+            summaryHtml += ` | ⚠️ ${bind.reconError}`;
+          }
+        }
+        document.getElementById('buildFilesText').textContent = summaryHtml;
         renderBuildTab();
-        showToast(data.checkPassed ? 'Test suite berhasil di-build & PASSED check:generated!' : 'Test suite di-build dengan peringatan.');
+        if (bind && (bind.unmatchedElements > 0 || bind.pendingReviewSteps > 0)) {
+          showToast(`Suite di-build: ${bind.implementedSteps} step otomatis ter-bind, ${bind.pendingReviewSteps} step & ${bind.unmatchedElements} elemen perlu peninjauan kembali.`);
+        } else {
+          showToast(data.checkPassed ? 'Test suite berhasil di-build & semua elemen/step ter-bind otomatis!' : 'Test suite di-build dengan peringatan.');
+        }
       } finally {
         btn.disabled = false;
       }
@@ -2160,7 +2355,16 @@
 
     // Init
     loadConfig();
-    loadDraftList();
+    loadDraftList().then(() => {
+      const savedFeature = localStorage.getItem('studio.activeFeature');
+      if (savedFeature) {
+        const sel = document.getElementById('draftSelector');
+        if ([...sel.options].some((o) => o.value === savedFeature)) {
+          sel.value = savedFeature;
+          selectDraftFromDropdown(true);
+        }
+      }
+    });
     toggleTargetFields();
   </script>
 </body>

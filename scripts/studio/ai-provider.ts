@@ -229,9 +229,13 @@ export function buildGenerationPrompt(input: GenerateInput): string {
     `2. Enumerate thorough Positive, Negative, and Edge/BVA/Security scenarios per AC following Phase 3 & Phase 4 above (do not artificially cap coverage; cover every AC thoroughly while keeping @derived <= 5).`,
     `3. Every "then" assertion MUST be concrete, deterministic, and measurable (never vague phrases like "handled safely" or "as expected").`,
     `4. Write scenario titles and Given/When/Then steps in the same language as the requirement text.`,
-    `5. Map each scenario to an AC ID ("AC-01", "AC-02", ...) from the requirement. If the requirement text does NOT contain explicit AC-xx labels, automatically synthesize logical AC-01, AC-02, ... IDs by grouping each distinct functional behavior/flow in the requirement. Only use "derived" (max 5 derived scenarios total) for extra high-risk non-functional checks—never mark all scenarios as "derived".`,
+    `5. Map each scenario to an explicit or user-confirmed AC ID ("AC-01", "AC-02", ...) from the requirement. NEVER fabricate "AC-01"/"AC-02" if the requirement has no explicit/confirmed ACs (use "SCREENSHOT-01" for unapproved screenshot/URL element-backed scenarios). Only use "derived" (max 5 derived scenarios total) for extra high-risk non-functional checks without a linked AC or UI element.`,
     `6. Flag any ambiguities, missing limits, or unconfirmed backend rules in "openQuestions" and link impacted scenarios via "clarificationIds".`,
     `7. For each UI scenario, include semantic kebab-case UI element contract IDs in "contracts" (e.g. "${input.feature}-submit-btn") so developers can add data-testid / accessibilityId early.`,
+    `8. Confidence score rubric (0.0–1.0):`,
+    `   - 0.85–1.00 (High): ONLY when the scenario and expected outcome are directly backed by an explicit or user-confirmed AC.`,
+    `   - 0.60–0.84 (Medium): Backed by visible UI elements or standard convention with minor assumptions.`,
+    `   - 0.00–0.54 (Low): Inferred behavior, unconfirmed business rules, or scenarios linked to blocking open questions (triggers review warning).`,
     ``,
     `REQUIRED JSON SCHEMA:`,
     `{`,
@@ -271,7 +275,7 @@ export function buildGenerationPrompt(input: GenerateInput): string {
     `- channel: "UI" | "API"`,
     `- priority: "p0" | "p1" | "p2"`,
     `- disposition: "automated" | "manual"`,
-    `- typeTag: "@positive" | "@negative" | "@bva" | "@functional" | "@security" | "@permission" | "@lifecycle" | "@network" | "@concurrency" | "@localization" | "@accessibility"`
+    `- typeTag: "@positive" | "@negative" | "@edge" | "@bva" | "@functional" | "@security" | "@permission" | "@lifecycle" | "@network" | "@concurrency" | "@localization" | "@accessibility"`
   ].join('\n');
 }
 
@@ -539,7 +543,7 @@ export async function generateWithProvider(
 export async function extractFlowsFromScreenshot(
   imagePath: string,
   config: AiProviderConfig
-): Promise<string> {
+): Promise<{ text: string; visionExtracted: boolean }> {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const ext = path.extname(imagePath).toLowerCase();
@@ -551,11 +555,21 @@ export async function extractFlowsFromScreenshot(
     'Analyze this UI screenshot carefully for QA test planning.',
     'STRICT GROUNDING RULE: Focus ONLY on the exact screen, components, labels, buttons, inputs, tabs, filters, prices, and interactive flows actually visible in this screenshot.',
     'Do NOT invent login/registration/auth flows unless a login/auth form is actually visible in the screenshot.',
-    'List:',
-    '1. Screen/Page overview & main user goal.',
-    '2. Every visible interactive element (exact labels, tabs, category filters, search inputs, cards/buttons, toggles, form fields, empty states, action buttons) and expected behavior.',
-    '3. Structured Acceptance Criteria (AC-01, AC-02, AC-03, ...) covering every testable UI flow visible in this screenshot (initial state, filters, search, add/update/remove items, form validations, navigation tabs, non-functional checks).',
-    'Return clean plain text / markdown ready to be used as test requirements.'
+    'Do NOT label items as confirmed AC-01/AC-02. Output Candidate ACs (CAND-01, CAND-02, ...) that a human reviewer must Approve, Edit, or Reject first.',
+    'Return a fenced JSON block with this exact schema:',
+    '```json',
+    '{',
+    '  "candidates": [',
+    '    {',
+    '      "id": "CAND-01",',
+    '      "expectedBehavior": "Concrete, testable expected behavior",',
+    '      "evidence": "Exact visible element, label, button, or UI state on screen",',
+    '      "basis": "visible" | "inferred"',
+    '    }',
+    '  ]',
+    '}',
+    '```',
+    'Use basis="visible" ONLY for directly observable UI elements/labels/states. Use basis="inferred" for deduced business rules, validations, or backend behaviors not explicitly shown on screen.'
   ].join('\n');
 
   if (config.provider === 'gemini' && config.apiKey) {
@@ -577,7 +591,7 @@ export async function extractFlowsFromScreenshot(
     });
     const data: any = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (text) return text.trim();
+    if (text) return { text: text.trim(), visionExtracted: true };
   }
 
   if (config.provider === 'anthropic' && config.apiKey) {
@@ -605,7 +619,7 @@ export async function extractFlowsFromScreenshot(
     });
     const data: any = await res.json();
     const text = data?.content?.[0]?.text;
-    if (text) return text.trim();
+    if (text) return { text: text.trim(), visionExtracted: true };
   }
 
   if (config.provider === 'openai' && config.apiKey) {
@@ -632,16 +646,19 @@ export async function extractFlowsFromScreenshot(
     });
     const data: any = await res.json();
     const text = data?.choices?.[0]?.message?.content;
-    if (text) return text.trim();
+    if (text) return { text: text.trim(), visionExtracted: true };
   }
 
-  return [
-    `[Screenshot tersimpan di: ${path.basename(imagePath)}]`,
-    `Mode saat ini (${config.provider}) tidak memakai Vision API key.`,
-    `Silakan lampirkan/upload screenshot ini langsung saat paste prompt ke Claude / ChatGPT / Gemini web,`,
-    `atau tambahkan ringkasan flow yang terlihat di screenshot di bawah ini:`,
-    ``,
-    `AC-01: ...`,
-    `AC-02: ...`
-  ].join('\n');
+  return {
+    visionExtracted: false,
+    text: [
+      `[Screenshot tersimpan di: ${path.basename(imagePath)}]`,
+      `Mode saat ini (${config.provider}) tidak memakai Vision API key.`,
+      `Silakan lampirkan/upload screenshot ini langsung saat paste prompt ke Claude / ChatGPT / Gemini web,`,
+      `atau tambahkan ringkasan flow yang terlihat di screenshot di bawah ini:`,
+      ``,
+      `AC-01: ...`,
+      `AC-02: ...`
+    ].join('\n')
+  };
 }

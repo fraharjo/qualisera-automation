@@ -1,6 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 
+export interface DiscoveredWebElement {
+  kind: 'input' | 'textarea' | 'select' | 'button' | 'link';
+  selector: string;
+  selectorSource: 'data-testid' | 'id' | 'name' | 'aria-label' | 'placeholder' | 'text';
+  label: string;
+  tokens: string[];
+  inputType?: string;
+  href?: string;
+}
+
 export interface WebReconResult {
   url: string;
   httpStatus: number;
@@ -14,6 +24,7 @@ export interface WebReconResult {
     placeholder?: string;
     maxLength?: string;
     ariaLabel?: string;
+    dataTestId?: string;
     required?: boolean;
   }>;
   buttons: string[];
@@ -21,6 +32,7 @@ export interface WebReconResult {
   internalLinks: string[];
   apiEndpoints: string[];
   anomalies: string[];
+  elements: DiscoveredWebElement[];
   specMarkdown: string;
   savedPath: string;
 }
@@ -35,6 +47,57 @@ function stripTags(html: string): string {
   return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function escapeSelectorAttr(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function tokenizeLabel(...parts: Array<string | undefined>): string[] {
+  const stop = new Set(['the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'and', 'or', 'is', 'di', 'ke', 'yang', 'dan', 'atau']);
+  const raw = parts
+    .filter((p): p is string => Boolean(p))
+    .join(' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase();
+  return Array.from(
+    new Set(
+      raw
+        .split(/[^a-z0-9]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !stop.has(t))
+    )
+  );
+}
+
+function resolveBestSelector(attrs: {
+  tag: string;
+  dataTestId?: string;
+  id?: string;
+  name?: string;
+  ariaLabel?: string;
+  placeholder?: string;
+  text?: string;
+}): { selector: string; source: DiscoveredWebElement['selectorSource'] } | null {
+  if (attrs.dataTestId) {
+    return { selector: `[data-testid="${escapeSelectorAttr(attrs.dataTestId)}"]`, source: 'data-testid' };
+  }
+  if (attrs.id) {
+    return { selector: `#${attrs.id}`, source: 'id' };
+  }
+  if (attrs.name) {
+    return { selector: `${attrs.tag}[name="${escapeSelectorAttr(attrs.name)}"]`, source: 'name' };
+  }
+  if (attrs.ariaLabel) {
+    return { selector: `${attrs.tag}[aria-label="${escapeSelectorAttr(attrs.ariaLabel)}"]`, source: 'aria-label' };
+  }
+  if (attrs.placeholder) {
+    return { selector: `${attrs.tag}[placeholder="${escapeSelectorAttr(attrs.placeholder)}"]`, source: 'placeholder' };
+  }
+  if (attrs.text && (attrs.tag === 'button' || attrs.tag === 'a')) {
+    return { selector: `${attrs.tag}*=${attrs.text.slice(0, 40)}`, source: 'text' };
+  }
+  return null;
+}
+
 export function extractReconFromContent(url: string, httpStatus: number, html: string, jsBundles: string[] = []): Omit<WebReconResult, 'savedPath'> {
   const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.trim() || '(no title)';
   const lang = (html.match(/<html[^>]*\blang=["']([^"']+)["']/i) || [])[1] || 'unknown';
@@ -45,34 +108,96 @@ export function extractReconFromContent(url: string, httpStatus: number, html: s
     .slice(0, 15);
 
   const inputs: WebReconResult['inputs'] = [];
+  const elements: DiscoveredWebElement[] = [];
+  const seenSelectors = new Set<string>();
+
   for (const m of html.matchAll(/<(input|textarea|select)\b[^>]*>/gi)) {
     const tagHtml = m[0];
-    const tag = m[1].toLowerCase();
+    const tag = m[1].toLowerCase() as 'input' | 'textarea' | 'select';
     const type = attr(tagHtml, 'type');
     if (type === 'hidden') continue;
+    const id = attr(tagHtml, 'id');
+    const name = attr(tagHtml, 'name');
+    const placeholder = attr(tagHtml, 'placeholder');
+    const maxLength = attr(tagHtml, 'maxlength');
+    const ariaLabel = attr(tagHtml, 'aria-label');
+    const dataTestId = attr(tagHtml, 'data-testid') || attr(tagHtml, 'data-test') || attr(tagHtml, 'data-cy');
     inputs.push({
       tag,
-      id: attr(tagHtml, 'id'),
-      name: attr(tagHtml, 'name'),
+      id,
+      name,
       type,
-      placeholder: attr(tagHtml, 'placeholder'),
-      maxLength: attr(tagHtml, 'maxlength'),
-      ariaLabel: attr(tagHtml, 'aria-label'),
+      placeholder,
+      maxLength,
+      ariaLabel,
+      dataTestId,
       required: /\brequired\b/i.test(tagHtml)
     });
+
+    const resolved = resolveBestSelector({ tag, dataTestId, id, name, ariaLabel, placeholder });
+    if (resolved && !seenSelectors.has(resolved.selector)) {
+      seenSelectors.add(resolved.selector);
+      const label = ariaLabel || placeholder || name || id || dataTestId || `${tag}-${type || 'field'}`;
+      elements.push({
+        kind: tag,
+        selector: resolved.selector,
+        selectorSource: resolved.source,
+        label,
+        tokens: tokenizeLabel(dataTestId, id, name, ariaLabel, placeholder, type),
+        inputType: type
+      });
+    }
   }
 
-  const buttons = Array.from(
-    new Set(
-      Array.from(html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi))
-        .map((m) => {
-          const aria = attr(m[1], 'aria-label');
-          const text = stripTags(m[2]);
-          return text || aria || '';
-        })
-        .filter(Boolean)
-    )
-  ).slice(0, 25);
+  const buttonTexts: string[] = [];
+  for (const m of html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)) {
+    const openAttrs = m[1];
+    const ariaLabel = attr(openAttrs, 'aria-label');
+    const id = attr(openAttrs, 'id');
+    const name = attr(openAttrs, 'name');
+    const dataTestId = attr(openAttrs, 'data-testid') || attr(openAttrs, 'data-test') || attr(openAttrs, 'data-cy');
+    const text = stripTags(m[2]);
+    const label = text || ariaLabel || id || dataTestId || '';
+    if (!label) continue;
+    buttonTexts.push(label);
+
+    const resolved = resolveBestSelector({ tag: 'button', dataTestId, id, name, ariaLabel, text });
+    if (resolved && !seenSelectors.has(resolved.selector)) {
+      seenSelectors.add(resolved.selector);
+      elements.push({
+        kind: 'button',
+        selector: resolved.selector,
+        selectorSource: resolved.source,
+        label,
+        tokens: tokenizeLabel(text, ariaLabel, id, name, dataTestId, 'button', 'btn')
+      });
+    }
+  }
+  const buttons = Array.from(new Set(buttonTexts)).slice(0, 25);
+
+  // Discover anchor links with visible text or test ids
+  for (const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const openAttrs = m[1];
+    const href = attr(openAttrs, 'href');
+    const ariaLabel = attr(openAttrs, 'aria-label');
+    const id = attr(openAttrs, 'id');
+    const dataTestId = attr(openAttrs, 'data-testid') || attr(openAttrs, 'data-test') || attr(openAttrs, 'data-cy');
+    const text = stripTags(m[2]);
+    const label = text || ariaLabel || id || dataTestId || '';
+    if (!label) continue;
+    const resolved = resolveBestSelector({ tag: 'a', dataTestId, id, ariaLabel, text });
+    if (resolved && !seenSelectors.has(resolved.selector)) {
+      seenSelectors.add(resolved.selector);
+      elements.push({
+        kind: 'link',
+        selector: resolved.selector,
+        selectorSource: resolved.source,
+        label,
+        href,
+        tokens: tokenizeLabel(text, ariaLabel, id, dataTestId, href, 'link')
+      });
+    }
+  }
 
   const internalLinks = Array.from(
     new Set(
@@ -156,6 +281,7 @@ export function extractReconFromContent(url: string, httpStatus: number, html: s
     internalLinks,
     apiEndpoints,
     anomalies,
+    elements,
     specMarkdown: lines.join('\n')
   };
 }
