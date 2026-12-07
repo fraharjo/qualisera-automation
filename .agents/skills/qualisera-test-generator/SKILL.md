@@ -2,7 +2,7 @@
 name: qualisera-test-generator
 description: Analyzes requirements (Jira tickets, Figma designs, PRDs, user stories, acceptance criteria) and generates a traceable test design, Cucumber BDD feature files, TypeScript Screen Objects and step definition drafts for WebdriverIO and Appium projects (Android, iOS, Web). Works acceptance-criteria-first - enumerates positive, negative and edge-case possibilities per criterion using ISTQB techniques (EP, BVA, decision tables, state transitions, error guessing), flags ambiguities and gaps, and only then decides which scenarios are automated, manual or blocked. Supports design-only, draft and full modes plus a non-interactive batch mode. Use whenever the user mentions test cases, test scenarios, test design, BDD, Gherkin, acceptance criteria coverage, requirement analysis, QA planning, a Jira ticket or Figma link to be tested, or asks to generate automation from a requirement, even if they do not say "test generator".
 metadata:
-  version: "3.0"
+  version: "3.1"
 ---
 
 # Qualisera Test Generator
@@ -22,10 +22,10 @@ The user picks a mode in their request. Without one, use the interactive default
 
 | Mode | Produces | Stops |
 | :--- | :--- | :--- |
-| `design` (interactive default) | `test-matrix.md` + open questions | At Phase 5, waits for approval before Phase 6 |
-| `draft` | matrix + `<feature>.feature` | After Phase 7 |
-| `full` | matrix + feature + screen/API helper + step drafts | After Phase 7 |
-| `batch` (combines with `draft` or `full`) | as the combined mode | Never stops to ask: see Phase 2 rule 3 |
+| `design` (interactive default) | Candidate AC list (if input lacks explicit ACs), then `test-matrix.md` + open questions | Gate 0 (candidate AC review if input has no explicit ACs), then Phase 5 until approval before Phase 6 |
+| `draft` | Candidate AC list (if no explicit ACs) -> matrix + `<feature>.feature` | Gate 0 (if no explicit ACs, must stop before generating scenarios), then after Phase 7 |
+| `full` | Candidate AC list (if no explicit ACs) -> matrix + feature + screen/API helper + step drafts | Gate 0 (if no explicit ACs, must stop before generating scenarios), then after Phase 7 |
+| `batch` (combines with `draft` or `full`) | as the combined mode; for screenshot/URL-only input without approval uses `@SCREENSHOT-nn` (never `@AC-nn`) | Never stops to ask: see Phase 1 (AC-less input) and Phase 2 rule 3 |
 
 Phrases like "sekali jalan", "one pass", "langsung generate semuanya" mean `full`. If the `ask_question` tool is unavailable and the user did not choose a mode, treat the run as `batch` rather than stalling.
 
@@ -57,7 +57,23 @@ Ideate first, judge testability second. Deciding "can we automate this?" early s
 
 ### Phase 1 - Normalize the requirement
 Numbered AC list (`AC-01`...), original wording, source recorded per AC. 
-- Strict Source Attribution: Use `@AC-nn` exclusively for criteria explicitly stated in the source ticket/AC text. Flow descriptions are labeled `[FLOW-xx]`, and visual mockup elements are labeled `[DESIGN-xx]` or `[SCREENSHOT-xx]`. Never invent new `@AC-nn` numbers for derived or visual discoveries. If there are no explicit ACs, derive candidates labeled `derived` (not confirmed coverage). Per AC note actors, preconditions, trigger, expected outcome and numbers (limits, timeouts).
+- **Strict Source Attribution**: Use `@AC-nn` exclusively for criteria explicitly stated in the source ticket/AC text, or for candidate ACs explicitly confirmed by the user (`user-confirmed from CAND-nn`). Flow descriptions are labeled `[FLOW-xx]`, and visual mockup elements are labeled `[DESIGN-xx]` or `[SCREENSHOT-xx]`. Never invent `@AC-nn` numbers for unconfirmed visual discoveries or inferred behaviors. Per AC note actors, preconditions, trigger, expected outcome and numbers (limits, timeouts).
+- **Input without explicit ACs (screenshots, Figma-only, or live URL)**:
+  1. Follow the workflow: **input -> candidate ACs -> user review -> approved ACs -> generate scenarios**.
+  2. Extract a numbered Candidate AC list where every item has:
+     - **ID**: `CAND-01`, `CAND-02`, ...
+     - **Expected behavior**: concrete, testable statement.
+     - **Evidence**: exact on-screen element(s), label, or URL route observed.
+     - **Basis**: `"visible"` (directly observable UI element/label/state) or `"inferred"` (deduced business rule, validation, or backend behavior not explicitly shown).
+  3. **Interactive modes (`design`, `draft`, `full`) — Candidate AC Gate (Gate 0)**: **STOP immediately after presenting the Candidate AC list.** Do NOT generate scenarios, matrices, or feature files until every `CAND-nn` has been explicitly **Approved**, **Edited**, or **Rejected** by the user.
+     - Approved (or Edited & Approved) candidates become `AC-nn` with source recorded as `"user-confirmed from CAND-nn"`.
+     - Rejected candidates are dropped and must NOT be generated.
+  4. **Non-interactive `batch` mode (no approval gate)**:
+     - Do NOT create or emit `@AC-nn` tags.
+     - Tag element-backed scenarios with `@SCREENSHOT-nn` (mapping to the observed screen/element ID).
+     - Add `@assumption` for any `inferred` behavior with one conventional outcome, or `@blocked` when two or more valid outcomes contradict each other (see Phase 2 rule 1).
+     - Element-backed `@SCREENSHOT-nn` scenarios do **not** count toward the `@derived` cap.
+     - Report coverage as **"screenshot coverage"** (never "AC coverage") whenever scenarios are generated without approved ACs.
 
 ### Phase 2 - Review the requirement (shift-left)
 Look for **ambiguity** (vague words, undefined limits), **gaps** (no error/empty/loading state, permissions, offline, interruption, localized copy), **conflicts** (AC vs design) and **untestable** statements.
@@ -78,7 +94,7 @@ Look for **ambiguity** (vague words, undefined limits), **gaps** (no error/empty
 Per AC list Positive / Negative / Edge scenarios regardless of automation feasibility, using [references/test-design-techniques.md](references/test-design-techniques.md) and its quality checklist (UI states, accessibility, localization, mobile lifecycle, network, permissions/hardware, concurrency, data, security input).
 
 Rules that keep the pool reviewable:
-1. **Derived scenarios are rare, labeled, and business-focused.** A scenario is `derived` only if its expected behavior has no basis in a confirmed AC (cross-cutting non-functional checks, speculative flows, scenarios from a `derived` AC). Edge or negative variants of a confirmed AC (whitespace, bounds, encoding, duplicates, authorization, a gap inside that AC) are **not** derived: tag them with their AC. Tag derived scenarios `@derived`, omit `@AC-nn`, and keep them to **5 per feature**, highest risk first. Prioritize derived slots for high-impact business data risks (filter independence, non-successful status coverage, document integrity) rather than generic low-risk checks (app backgrounding).
+1. **Derived scenarios are rare, labeled, and business-focused.** A scenario is `derived` only if its expected behavior has **no confirmed AC and no directly linked on-screen element** (cross-cutting non-functional checks, speculative flows). Edge or negative variants of a confirmed AC keep their `@AC-nn`, and element-backed scenarios from unapproved screenshot/URL batch runs keep their `@SCREENSHOT-nn` (neither counts as `@derived`). Tag derived scenarios `@derived`, omit `@AC-nn` and `@SCREENSHOT-nn`, and keep them to **5 per feature**, highest risk first. Prioritize derived slots for high-impact business data risks (filter independence, non-successful status coverage, document integrity) rather than generic low-risk checks (app backgrounding).
 2. **Every `Then` is deterministic and measurable**: a status code, a concrete state change, an exact element state or text via i18n. Ban hedged or policy-referencing outcomes ("handled safely", "as defined", "without corruption") and ambiguous "A or B" outcomes. If the outcome is unknown, apply the Phase 2 rule 1 table.
 3. **Depth-Based Coverage Verdict & Atomic Assertions**: A coverage verdict of "Full" requires verifying the substantive business outcome (e.g. file content, database record persistence, calculated state), not mere surface triggers (e.g. clicking a button and seeing a toast). On data export/download ACs, "Full" requires verifying the integrity of the exported data. Break complex document or entity validations into atomic scenarios (metadata, columns, data parity, formatting, pagination) so automated CI failures isolate exact faults immediately.
 4. **Dataset Cataloging (`DS-01`, `DS-02`...)**: In Phase 5, assign explicit dataset IDs to each required fixture profile under Testability Requests (e.g. `DS-01` empty state, `DS-02` single record, `DS-03` gap data, `DS-04` multi-page volume, `DS-05` clock boundary). Link scenarios to their required dataset in notes.
@@ -124,7 +140,7 @@ Every scenario gets exactly one disposition:
 Priority by risk (impact x likelihood): `@p0` critical path/smoke, `@p1` regression, `@p2` edge/stress. Keep `@p0` small. Merge data-only variants into a Scenario Outline and record dropped or merged scenarios with the reason. Check driver commands and platform constraints in [references/automation-feasibility.md](references/automation-feasibility.md).
 
 ### Phase 5 - Human review checkpoint
-In `design` mode, present the matrix and open questions and stop until the user approves. In `draft`, `full` and `batch` modes, continue straight to Phase 6 (the matrix still lists every open question).
+For inputs without explicit ACs in interactive modes (`design`, `draft`, `full`), the Candidate AC Gate in Phase 1 must already be completed before reaching Phase 5. In `design` mode, present the matrix and open questions and stop until the user approves. In `draft`, `full` and `batch` modes, continue straight to Phase 6 (the matrix still lists every open question).
 
 ### Phase 6 - Generate artifacts
 Write to `generated/<feature>/`: `test-matrix.md`, `<feature>.feature`, then by channel `<feature>.screen.ts` (extends `BaseScreen`) and/or the API helper, and `<feature>.steps.ts` (only steps that do not exist yet). Patterns and a worked example: [references/implementation-patterns.md](references/implementation-patterns.md).
@@ -147,7 +163,7 @@ Steps: search existing steps by meaning before writing a new one (reuse is manda
 1. Run `npm run check:generated -- generated/<feature>`. It verifies the mechanical rules (tags, derived cap, placeholder phrases, outline cohesion, channel/background match, matrix sync). Fix every error before reporting; explain any warning you keep.
 2. Then check by judgment what a script cannot: every AC has at least one positive and one negative/edge scenario or an explicit reason; no invented selectors, endpoints, copy, limits or paths; scenario counts come from the generated file (state whether an Outline counts once or per Examples row).
 3. Draft files in `generated/<feature>/` are outside `tsconfig.json` by design. `npm run lint:tags && npm run typecheck` run after promotion.
-4. End with a coverage note: ACs covered, scenarios by bucket and disposition, blocked items, top three risks for the reviewer. Then tell the user the promotion steps in [references/promotion-checklist.md](references/promotion-checklist.md). The skill never promotes.
+4. End with a coverage note: ACs covered (or **screenshot coverage** when generated without approved ACs in `batch` mode), scenarios by bucket and disposition, blocked items, top three risks for the reviewer. Then tell the user the promotion steps in [references/promotion-checklist.md](references/promotion-checklist.md). The skill never promotes.
 
 ## Tag taxonomy (README overrides)
 
@@ -155,7 +171,7 @@ Put `@REQ-<KEY>`, `@feature-<module>` and the platform tag on the Feature line (
 
 | Category | Tags |
 | :--- | :--- |
-| Traceability | `@REQ-<KEY>`, `@AC-<nn>` (one per confirmed AC covered; omitted on `@derived`), `@JIRA-<KEY>` |
+| Traceability | `@REQ-<KEY>`, `@AC-<nn>` (one per confirmed AC covered; forbidden for unapproved screenshot/URL runs; omitted on `@derived`), `@SCREENSHOT-<nn>` (for unapproved screenshot/URL batch scenarios tied to observed elements), `@JIRA-<KEY>` |
 | Module | `@feature-<module>` |
 | Priority | `@p0`, `@p1`, `@p2` |
 | Runner filter | `@smoke` (on `@p0` `@automated`), `@regression` (on `@p1`/`@p2` `@automated`), `@e2e` (multi-feature journeys); omit on `@manual` |
@@ -172,7 +188,7 @@ Put `@REQ-<KEY>`, `@feature-<module>` and the platform tag on the Feature line (
 
 1. Summary (source, feature, platform, mode, counts).
 2. Assumptions and open questions (blocking first).
-3. AC traceability: AC ID, text, scenario IDs, verdict (Full / Partial / Gap). `@blocked` scenarios do not count toward Full.
+3. Traceability table: for AC-based runs (including user-confirmed `CAND-nn` -> `AC-nn`), report **AC coverage** (AC ID, source e.g. `"user-confirmed from CAND-01"`, text, scenario IDs, verdict: Full / Partial / Gap). For unapproved screenshot/URL batch runs, report **screenshot coverage** (never "AC coverage") mapped by `SCREENSHOT-nn`. `@blocked` scenarios do not count toward Full.
 4. Scenario pool: ID, AC, bucket, technique, channel, description, risk, disposition, tags, notes (include `N/A: <reason>` rows for rules that do not apply). **The description column uses the exact Scenario title** so `check:generated` can match feature and matrix.
 5. Derived scenarios (max 5) with the reason each has no confirmed AC.
 6. Dropped or merged scenarios with reasons.
@@ -183,4 +199,4 @@ Put `@REQ-<KEY>`, `@feature-<module>` and the platform tag on the Feature line (
 ## Boundaries
 
 - No exploit payloads: security scenarios check that unusual input (markup, script-like strings, very long strings) is handled safely.
-- If the requirement is too thin, follow Phase 2 rule 1: label derived ACs, state what is missing, ask the top questions (or record them in `batch` mode). Never fill gaps with plausible detail.
+- If the requirement is too thin or has no explicit ACs, follow Phase 1 (extract `CAND-nn` candidates and stop for approval in interactive modes, or use `@SCREENSHOT-nn` in `batch` mode) and Phase 2 rule 1: state what is missing, ask the top questions (or record them in `batch` mode). Never fill gaps with plausible detail.
