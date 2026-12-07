@@ -13,7 +13,7 @@ export const QUALISERA_TAXONOMY = {
   priority: ['p0', 'p1', 'p2'] as const,
   runner: ['smoke', 'regression', 'e2e'] as const,
   type: [
-    'positive', 'negative', 'bva', 'functional', 'security',
+    'positive', 'negative', 'edge', 'bva', 'functional', 'security',
     'permission', 'lifecycle', 'network', 'concurrency', 'localization', 'accessibility'
   ] as const
 };
@@ -41,7 +41,9 @@ export function deriveScenarioTags(s: DraftScenario): string[] {
       ? 'negative'
       : s.bucket === 'Positive'
         ? 'positive'
-        : 'functional';
+        : s.bucket === 'Edge'
+          ? 'edge'
+          : 'functional';
   tags.push(`@${validType}`);
 
   return Array.from(new Set(tags));

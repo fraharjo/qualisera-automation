@@ -91,13 +91,13 @@ Every Gherkin scenario must adhere to standardized tags. Validate compliance any
 
 | Category | Allowed Tags | Example |
 | :--- | :--- | :--- |
-| **Traceability** | `@REQ-<KEY>`, `@AC-<nn>`, `@JIRA-<KEY>` | `@AC-01`, `@REQ-APP-101` |
+| **Traceability** | `@REQ-<KEY>`, `@AC-<nn>`, `@SCREENSHOT-<nn>`, `@JIRA-<KEY>` | `@AC-01`, `@SCREENSHOT-01`, `@REQ-APP-101` |
 | **Module** | `@feature-<name>` | `@feature-checkout`, `@feature-sample` |
 | **Priority** | `@p0`, `@p1`, `@p2` | `@p0` (Smoke/Critical), `@p1` (Regression) |
 | **Runner Filter** | `@smoke`, `@regression`, `@e2e` | Filtered via wdio cucumberOpts tags |
 | **Execution** | `@automated`, `@manual` | `@manual` tests run via Manual Dashboard |
 | **Platform** | `@android`, `@ios`, `@web` | Target execution environment |
-| **Technique** | `@positive`, `@negative`, `@bva`, `@functional`, `@security`, `@permission`, `@lifecycle`, `@network`, `@concurrency`, `@localization`, `@accessibility` | Test design classification |
+| **Technique** | `@positive`, `@negative`, `@edge`, `@bva`, `@functional`, `@security`, `@permission`, `@lifecycle`, `@network`, `@concurrency`, `@localization`, `@accessibility` | Test design classification |
 | **Status (Optional)** | `@assumption`, `@blocked`, `@derived` | Flags open questions / unconfirmed behavior |
 
 ---

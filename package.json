@@ -16,6 +16,7 @@
     "check:contracts": "ts-node scripts/check-contracts.ts",
     "req:extract": "ts-node scripts/extract-requirement.ts",
     "check:generated": "ts-node scripts/check-generated.ts",
+    "test:unit": "ts-node scripts/studio/upgrade-v31.test.ts",
     "eval:init": "node scripts/eval-skill.mjs init",
     "eval:score": "node scripts/eval-skill.mjs",
     "typecheck": "tsc --noEmit",

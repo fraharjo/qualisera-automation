@@ -28,11 +28,11 @@ type Parsed = { featureTags: string[]; background: Step[]; scenarios: Scenario[]
 const PRIORITY = ['@p0', '@p1', '@p2'];
 const EXECUTION = ['@automated', '@manual'];
 const PLATFORM = ['@android', '@ios', '@web'];
-const TYPE = ['@positive', '@negative', '@bva', '@functional', '@security', '@permission', '@lifecycle', '@network', '@concurrency', '@localization', '@accessibility'];
+const TYPE = ['@positive', '@negative', '@edge', '@bva', '@functional', '@security', '@permission', '@lifecycle', '@network', '@concurrency', '@localization', '@accessibility'];
 const RUNNER = ['@smoke', '@regression', '@e2e'];
 const STATUS = ['@assumption', '@blocked', '@derived'];
 const OTHER_ALLOWED = ['@api'];
-const PATTERNS: RegExp[] = [/^@REQ-[\w-]+$/, /^@AC-\d{2}$/, /^@JIRA-[\w-]+$/, /^@feature-[\w-]+$/];
+const PATTERNS: RegExp[] = [/^@REQ-[\w-]+$/, /^@AC-\d{2}$/, /^@SCREENSHOT-\d{2}$/, /^@JIRA-[\w-]+$/, /^@feature-[\w-]+$/];
 const KNOWN = new Set([...PRIORITY, ...EXECUTION, ...PLATFORM, ...TYPE, ...RUNNER, ...STATUS, ...OTHER_ALLOWED]);
 const DERIVED_CAP = 5;
 
@@ -160,8 +160,9 @@ function checkScenario(s: Scenario): void {
 
   const derived = t.includes('@derived');
   const hasAc = t.some((x) => /^@AC-\d{2}$/.test(x));
-  if (derived && hasAc) err(at, `${label}: @derived scenarios must not carry @AC-nn`);
-  if (!derived && !hasAc) err(at, `${label}: missing @AC-nn (or tag @derived if no confirmed AC backs it)`);
+  const hasScreenshot = t.some((x) => /^@SCREENSHOT-\d{2}$/.test(x));
+  if (derived && (hasAc || hasScreenshot)) err(at, `${label}: @derived scenarios must not carry @AC-nn or @SCREENSHOT-nn`);
+  if (!derived && !hasAc && !hasScreenshot) err(at, `${label}: missing @AC-nn or @SCREENSHOT-nn (or tag @derived if no AC or screen element backs it)`);
 
   const manual = t.includes('@manual');
   const auto = t.includes('@automated');
@@ -192,22 +193,74 @@ function normalize(x: string): string {
   return x.replace(/\\\|/g, '|').replace(/\s+/g, ' ').trim();
 }
 
-function main(): void {
-  const arg = process.argv[2];
-  if (!arg) {
-    console.error('Usage: check-generated <generated/feature-dir | file.feature>');
-    process.exit(2);
+export interface CheckGeneratedResult {
+  errors: string[];
+  warns: string[];
+  total: number;
+  rows: number;
+  derivedCount: number;
+  byDisposition: Record<string, number>;
+}
+
+function isAcLessSource(matrixRaw: string | null, dir: string): boolean {
+  if (matrixRaw) {
+    // Detect screenshot-only or live-URL-only source declarations in test-matrix.md
+    if (/(?:^|\n)\s*[-*]?\s*(?:\*\*)?source(?:\*\*)?\s*:\s*[^\n]*(?:screenshot|live[- ]?url|live-spec\.md|no explicit ac|without ac)/i.test(matrixRaw)) {
+      return true;
+    }
+    if (/screenshot coverage/i.test(matrixRaw)) {
+      return true;
+    }
   }
+  const draftPath = path.join(dir, 'studio-draft.json');
+  if (fs.existsSync(draftPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(draftPath, 'utf8'));
+      if (parsed?.inputSourceType === 'screenshot' || parsed?.inputSourceType === 'url') {
+        return true;
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+  }
+  return false;
+}
+
+function hasCandidateApprovalRecord(matrixRaw: string | null, dir: string): boolean {
+  if (matrixRaw && /user-confirmed\s+from\s+CAND-\d+/i.test(matrixRaw)) {
+    return true;
+  }
+  const draftPath = path.join(dir, 'studio-draft.json');
+  if (fs.existsSync(draftPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(draftPath, 'utf8'));
+      if (Array.isArray(parsed?.candidates) && parsed.candidates.some((c: any) => c.status === 'APPROVED')) {
+        return true;
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+  }
+  return false;
+}
+
+export function runCheckGenerated(arg: string): CheckGeneratedResult {
+  errors.length = 0;
+  warns.length = 0;
+
   const isFile = fs.existsSync(arg) && fs.statSync(arg).isFile();
   const dir = isFile ? path.dirname(arg) : arg;
   const features = isFile ? [arg] : fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.feature')).map((f) => path.join(dir, f)) : [];
   if (!features.length) {
-    console.error(`No .feature file found in ${arg}`);
-    process.exit(2);
+    throw new Error(`No .feature file found in ${arg}`);
   }
   const matrixPath = path.join(dir, 'test-matrix.md');
-  const matrix = fs.existsSync(matrixPath) ? normalize(fs.readFileSync(matrixPath, 'utf8')) : null;
+  const matrixRaw = fs.existsSync(matrixPath) ? fs.readFileSync(matrixPath, 'utf8') : null;
+  const matrix = matrixRaw !== null ? normalize(matrixRaw) : null;
   if (matrix === null) errors.push(`ERROR: ${matrixPath} not found (Phase 6 requires a matrix)`);
+
+  const acLessInput = isAcLessSource(matrixRaw, dir);
+  const approvedFromCand = hasCandidateApprovalRecord(matrixRaw, dir);
 
   const titles = new Set<string>();
   let total = 0;
@@ -222,6 +275,9 @@ function main(): void {
     if (anyApi) for (const b of p.background) if (UI_OPEN.test(b.text)) err(b.line, `Background has a UI navigation step ("${b.text}") but the feature has @api scenarios`);
     for (const s of p.scenarios) {
       checkScenario(s);
+      if (acLessInput && !approvedFromCand && s.tags.some((x) => /^@AC-\d{2}$/.test(x))) {
+        err(s.line, `"${s.title}": AC-less input (screenshot/URL) must not emit @AC-nn without a candidate approval record ("user-confirmed from CAND-nn")`);
+      }
       rows += s.outline ? s.exampleRows : 1;
       if (s.tags.includes('@derived')) derivedCount += 1;
       const disp = s.tags.includes('@blocked') ? 'blocked' : s.tags.includes('@manual') ? 'manual' : 'automated';
@@ -233,10 +289,34 @@ function main(): void {
   }
   if (derivedCount > DERIVED_CAP) errors.push(`ERROR: ${derivedCount} @derived scenarios, cap is ${DERIVED_CAP} per feature`);
 
-  [...errors, ...warns].forEach((m) => console.log(m));
-  console.log(`\nScenarios: ${total} (Outline counted once; ${rows} when each Examples row counts) | derived: ${derivedCount} | ${Object.entries(byDisposition).map(([k, v]) => `${k}: ${v}`).join(', ')}`);
-  console.log(errors.length ? `FAILED: ${errors.length} error(s), ${warns.length} warning(s)` : `PASSED with ${warns.length} warning(s)`);
-  process.exit(errors.length ? 1 : 0);
+  return {
+    errors: [...errors],
+    warns: [...warns],
+    total,
+    rows,
+    derivedCount,
+    byDisposition
+  };
 }
 
-main();
+function main(): void {
+  const arg = process.argv[2];
+  if (!arg) {
+    console.error('Usage: check-generated <generated/feature-dir | file.feature>');
+    process.exit(2);
+  }
+  try {
+    const res = runCheckGenerated(arg);
+    [...res.errors, ...res.warns].forEach((m) => console.log(m));
+    console.log(`\nScenarios: ${res.total} (Outline counted once; ${res.rows} when each Examples row counts) | derived: ${res.derivedCount} | ${Object.entries(res.byDisposition).map(([k, v]) => `${k}: ${v}`).join(', ')}`);
+    console.log(res.errors.length ? `FAILED: ${res.errors.length} error(s), ${res.warns.length} warning(s)` : `PASSED with ${res.warns.length} warning(s)`);
+    process.exit(res.errors.length ? 1 : 0);
+  } catch (e: any) {
+    console.error(e?.message || String(e));
+    process.exit(2);
+  }
+}
+
+if (require.main === module) {
+  main();
+}
