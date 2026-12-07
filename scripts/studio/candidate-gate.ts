@@ -1,4 +1,5 @@
 import { CandidateAC, CandidateBasis, CandidateStatus, InputSourceType, StudioDraft } from './types';
+import { WebReconResult } from './web-recon';
 
 export interface GateCheckResult {
   allowed: boolean;
@@ -182,26 +183,21 @@ export function parseCandidatesFromText(rawText: string): CandidateAC[] {
 /**
  * Deterministically build Candidate ACs from a Live Web Recon scan result.
  */
-export function extractCandidatesFromRecon(recon: {
-  title: string;
-  url: string;
-  inputs: Array<{ name?: string; type?: string; label?: string; placeholder?: string; required?: boolean; maxLength?: number }>;
-  buttons: Array<{ text?: string; type?: string; selector?: string }>;
-  apiEndpoints: Array<{ method?: string; url?: string; status?: number }>;
-  anomalies: string[];
-}): CandidateAC[] {
+export function extractCandidatesFromRecon(
+  recon: Pick<WebReconResult, 'title' | 'url' | 'inputs' | 'buttons' | 'apiEndpoints' | 'anomalies'>
+): CandidateAC[] {
   const candidates: CandidateAC[] = [];
   let seq = 1;
   const now = new Date().toISOString();
 
   for (const inp of recon.inputs.slice(0, 12)) {
-    const label = inp.label || inp.placeholder || inp.name || inp.type || 'input field';
+    const label = inp.ariaLabel || inp.placeholder || inp.name || inp.id || inp.type || 'input field';
     const constraint = inp.required ? ' (required)' : '';
     const maxLen = inp.maxLength ? ` with maxLength ${inp.maxLength}` : '';
     candidates.push({
       id: `CAND-${pad2(seq++)}`,
       expectedBehavior: `User can enter valid input in "${label}"${constraint}${maxLen} and invalid input is validated.`,
-      evidence: `DOM input: ${label} (type=${inp.type || 'text'}) on ${recon.url}`,
+      evidence: `DOM ${inp.tag || 'input'}: ${label} (type=${inp.type || 'text'}) on ${recon.url}`,
       basis: 'visible',
       status: 'PENDING',
       updatedAt: now
@@ -209,12 +205,12 @@ export function extractCandidatesFromRecon(recon: {
   }
 
   for (const btn of recon.buttons.slice(0, 10)) {
-    const text = (btn.text || '').trim();
+    const text = String(btn || '').trim();
     if (!text) continue;
     candidates.push({
       id: `CAND-${pad2(seq++)}`,
       expectedBehavior: `Clicking "${text}" triggers its intended action and displays deterministic feedback.`,
-      evidence: `DOM button: "${text}" (${btn.selector || 'button'}) on ${recon.url}`,
+      evidence: `DOM button: "${text}" on ${recon.url}`,
       basis: 'visible',
       status: 'PENDING',
       updatedAt: now
@@ -222,10 +218,12 @@ export function extractCandidatesFromRecon(recon: {
   }
 
   for (const api of recon.apiEndpoints.slice(0, 6)) {
+    const endpoint = String(api || '').trim();
+    if (!endpoint) continue;
     candidates.push({
       id: `CAND-${pad2(seq++)}`,
-      expectedBehavior: `Backend endpoint ${api.method || 'GET'} ${api.url || ''} handles valid and error responses gracefully.`,
-      evidence: `Observed network call: ${api.method || 'GET'} ${api.url || ''} (status ${api.status ?? 'unknown'})`,
+      expectedBehavior: `Backend endpoint ${endpoint} handles valid and error responses deterministically.`,
+      evidence: `Observed API endpoint reference: ${endpoint} on ${recon.url}`,
       basis: 'inferred',
       status: 'PENDING',
       updatedAt: now
