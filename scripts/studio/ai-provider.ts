@@ -551,11 +551,21 @@ export async function extractFlowsFromScreenshot(
     'Analyze this UI screenshot carefully for QA test planning.',
     'STRICT GROUNDING RULE: Focus ONLY on the exact screen, components, labels, buttons, inputs, tabs, filters, prices, and interactive flows actually visible in this screenshot.',
     'Do NOT invent login/registration/auth flows unless a login/auth form is actually visible in the screenshot.',
-    'List:',
-    '1. Screen/Page overview & main user goal.',
-    '2. Every visible interactive element (exact labels, tabs, category filters, search inputs, cards/buttons, toggles, form fields, empty states, action buttons) and expected behavior.',
-    '3. Structured Acceptance Criteria (AC-01, AC-02, AC-03, ...) covering every testable UI flow visible in this screenshot (initial state, filters, search, add/update/remove items, form validations, navigation tabs, non-functional checks).',
-    'Return clean plain text / markdown ready to be used as test requirements.'
+    'Do NOT label items as confirmed AC-01/AC-02. Output Candidate ACs (CAND-01, CAND-02, ...) that a human reviewer must Approve, Edit, or Reject first.',
+    'Return a fenced JSON block with this exact schema:',
+    '```json',
+    '{',
+    '  "candidates": [',
+    '    {',
+    '      "id": "CAND-01",',
+    '      "expectedBehavior": "Concrete, testable expected behavior",',
+    '      "evidence": "Exact visible element, label, button, or UI state on screen",',
+    '      "basis": "visible" | "inferred"',
+    '    }',
+    '  ]',
+    '}',
+    '```',
+    'Use basis="visible" ONLY for directly observable UI elements/labels/states. Use basis="inferred" for deduced business rules, validations, or backend behaviors not explicitly shown on screen.'
   ].join('\n');
 
   if (config.provider === 'gemini' && config.apiKey) {

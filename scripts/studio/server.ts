@@ -22,7 +22,15 @@ import { runLiveWebRecon } from './web-recon';
 import { mergeScenariosWithDedup, parseTestCaseFile, titleSimilarity } from './testcase-importer';
 import { annotateExistingFeatureMatches, validateScenario } from './validator';
 import { triageAllureFailures } from './failure-triage';
-import { AiProviderConfig, AiProviderType, DraftScenario, GenerationRunMeta, LocalCliTool, RejectCategory, ScenarioDisposition, StudioDraft, TargetPlatform } from './types';
+import {
+  approveAllVisibleCandidates,
+  buildApprovedAcRequirementText,
+  extractCandidatesFromRecon,
+  parseCandidatesFromText,
+  updateCandidateDecision,
+  validateCandidateGate
+} from './candidate-gate';
+import { AiProviderConfig, AiProviderType, DraftScenario, GenerationRunMeta, InputSourceType, LocalCliTool, RejectCategory, ScenarioDisposition, StudioDraft, TargetPlatform } from './types';
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const ENV_PATH = path.join(ROOT_DIR, '.env');
@@ -300,9 +308,48 @@ export function createStudioServer(): http.Server {
         const extractedText = isImage
           ? await extractFlowsFromScreenshot(savedPath, getActiveAiConfig())
           : await extractRequirementText(savedPath);
+
+        if (isImage) {
+          const candidates = parseCandidatesFromText(extractedText);
+          const existing = loadDraft(feature);
+          const draft: StudioDraft = existing
+            ? {
+                ...existing,
+                inputSourceType: 'screenshot',
+                candidates,
+                sourceFile: path.relative(ROOT_DIR, savedPath),
+                sourceText: extractedText,
+                updatedAt: new Date().toISOString()
+              }
+            : {
+                feature,
+                reqKey: `REQ-${feature.toUpperCase()}`,
+                platform: 'android',
+                inDevelopment: true,
+                inputSourceType: 'screenshot',
+                candidates,
+                sourceFile: path.relative(ROOT_DIR, savedPath),
+                sourceText: extractedText,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                scenarios: [],
+                openQuestions: []
+              };
+          saveDraft(draft);
+          sendJson(res, 200, {
+            savedPath: path.relative(ROOT_DIR, savedPath),
+            extractedText,
+            inputSourceType: 'screenshot',
+            candidates,
+            draft
+          });
+          return;
+        }
+
         sendJson(res, 200, {
           savedPath: path.relative(ROOT_DIR, savedPath),
-          extractedText
+          extractedText,
+          inputSourceType: 'ac'
         });
         return;
       }
@@ -333,9 +380,41 @@ export function createStudioServer(): http.Server {
           return;
         }
         const recon = await runLiveWebRecon(ROOT_DIR, url, feature);
+        const candidates = extractCandidatesFromRecon(recon);
+        const existing = loadDraft(feature);
+        const draft: StudioDraft = existing
+          ? {
+              ...existing,
+              platform: 'web',
+              targetUrl: url,
+              inputSourceType: 'url',
+              candidates,
+              sourceFile: recon.savedPath,
+              sourceText: recon.specMarkdown,
+              updatedAt: new Date().toISOString()
+            }
+          : {
+              feature,
+              reqKey: `REQ-${feature.toUpperCase()}`,
+              platform: 'web',
+              targetUrl: url,
+              inDevelopment: false,
+              inputSourceType: 'url',
+              candidates,
+              sourceFile: recon.savedPath,
+              sourceText: recon.specMarkdown,
+              createdAt: new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+              scenarios: [],
+              openQuestions: []
+            };
+        saveDraft(draft);
         sendJson(res, 200, {
           savedPath: recon.savedPath,
           specMarkdown: recon.specMarkdown,
+          inputSourceType: 'url',
+          candidates,
+          draft,
           summary: {
             title: recon.title,
             httpStatus: recon.httpStatus,
@@ -365,11 +444,74 @@ export function createStudioServer(): http.Server {
           return;
         }
 
+        const existingBeforeGen = loadDraft(feature);
+        let inputSourceType: InputSourceType =
+          (body.inputSourceType as InputSourceType) || existingBeforeGen?.inputSourceType || 'ac';
+        const genMode: 'interactive' | 'batch' = body.mode === 'batch' ? 'batch' : 'interactive';
+
         // Auto-run Live Web Recon when user only provides a Web URL with no PRD text
         if (!requirementText && platform === 'web' && targetUrl) {
           const recon = await runLiveWebRecon(ROOT_DIR, targetUrl, feature);
           requirementText = recon.specMarkdown;
           sourceFile = recon.savedPath;
+          inputSourceType = 'url';
+          if (genMode !== 'batch' && !(existingBeforeGen?.candidates && existingBeforeGen.candidates.length > 0)) {
+            const candidates = extractCandidatesFromRecon(recon);
+            const pendingDraft: StudioDraft = existingBeforeGen
+              ? {
+                  ...existingBeforeGen,
+                  platform: 'web',
+                  targetUrl,
+                  inputSourceType: 'url',
+                  candidates,
+                  sourceFile: recon.savedPath,
+                  sourceText: recon.specMarkdown,
+                  updatedAt: new Date().toISOString()
+                }
+              : {
+                  feature,
+                  reqKey,
+                  platform: 'web',
+                  targetUrl,
+                  apkFile,
+                  inDevelopment,
+                  inputSourceType: 'url',
+                  candidates,
+                  sourceFile: recon.savedPath,
+                  sourceText: recon.specMarkdown,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  scenarios: [],
+                  openQuestions: []
+                };
+            saveDraft(pendingDraft);
+            sendJson(res, 400, {
+              error: `Ditemukan ${candidates.length} kandidat AC dari URL. Review (Approve/Edit/Reject) semua kandidat terlebih dahulu sebelum generate skenario.`,
+              code: 'CANDIDATE_GATE_BLOCKED',
+              pendingIds: candidates.map((c) => c.id),
+              draft: pendingDraft
+            });
+            return;
+          }
+        }
+
+        // Backend Candidate AC Gate enforcement (never rely on frontend disabled button alone)
+        const gateCheck = validateCandidateGate(existingBeforeGen, {
+          inputSourceType,
+          mode: genMode
+        });
+        if (!gateCheck.allowed) {
+          sendJson(res, 400, {
+            error: gateCheck.reason || 'Kandidat AC harus direview sebelum generate skenario.',
+            code: 'CANDIDATE_GATE_BLOCKED',
+            pendingIds: gateCheck.pendingIds || []
+          });
+          return;
+        }
+
+        // If approved candidates exist, build requirement text exclusively from approved candidates
+        if (genMode !== 'batch' && existingBeforeGen?.candidates && existingBeforeGen.candidates.length > 0) {
+          requirementText = buildApprovedAcRequirementText(existingBeforeGen.candidates);
         }
 
         if (!requirementText) {
@@ -446,6 +588,8 @@ export function createStudioServer(): http.Server {
           targetUrl,
           apkFile,
           inDevelopment,
+          inputSourceType: existingDraft?.inputSourceType || inputSourceType,
+          candidates: existingDraft?.candidates,
           sourceFile,
           sourceText: requirementText,
           createdAt: existingDraft?.createdAt || new Date().toISOString(),
@@ -467,7 +611,7 @@ export function createStudioServer(): http.Server {
 
       // /api/drafts/:feature/*
       const draftMatch = pathname.match(
-        /^\/api\/drafts\/([^/]+)(?:\/(import|review|build|contracts|promote|promote-preview|merge-file|regenerate-stale))?$/
+        /^\/api\/drafts\/([^/]+)(?:\/(import|review|candidates|build|contracts|promote|promote-preview|merge-file|regenerate-stale))?$/
       );
       if (draftMatch) {
         const feature = sanitizeSlug(decodeURIComponent(draftMatch[1]));
@@ -532,6 +676,46 @@ export function createStudioServer(): http.Server {
           };
           saveDraft(draft);
           sendJson(res, 200, { draft });
+          return;
+        }
+
+        if (sub === 'candidates' && req.method === 'PATCH') {
+          const draft = loadDraft(feature);
+          if (!draft) {
+            sendJson(res, 404, { error: `Draft "${feature}" tidak ditemukan.` });
+            return;
+          }
+          const body = JSON.parse(await readBody(req));
+          let staledScenarioIds: string[] = [];
+          let updatedDraft = draft;
+
+          if (body.action === 'approve_all_visible') {
+            updatedDraft = {
+              ...draft,
+              candidates: approveAllVisibleCandidates(draft.candidates || []),
+              updatedAt: new Date().toISOString()
+            };
+          } else if (body.candId) {
+            const statusMap: Record<string, 'APPROVED' | 'REJECTED' | 'PENDING' | undefined> = {
+              approve: 'APPROVED',
+              reject: 'REJECTED',
+              reset: 'PENDING'
+            };
+            const nextStatus = statusMap[String(body.action || '')] ?? body.status;
+            const result = updateCandidateDecision(draft, String(body.candId), {
+              ...(nextStatus ? { status: nextStatus } : {}),
+              ...(typeof body.expectedBehavior === 'string' ? { expectedBehavior: body.expectedBehavior } : {}),
+              ...(typeof body.evidence === 'string' ? { evidence: body.evidence } : {})
+            });
+            updatedDraft = result.draft;
+            staledScenarioIds = result.staledScenarioIds;
+          } else {
+            sendJson(res, 400, { error: 'Action atau candId wajib diisi.' });
+            return;
+          }
+
+          saveDraft(updatedDraft);
+          sendJson(res, 200, { draft: updatedDraft, staledScenarioIds });
           return;
         }
 
