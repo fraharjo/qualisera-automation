@@ -1985,9 +1985,21 @@
         const data = await res.json();
         if (!res.ok) return showToast('Build gagal: ' + data.error);
         currentDraft = data.draft;
-        document.getElementById('buildFilesText').textContent = 'Output: ' + (data.files || []).join(', ');
+        const bind = data.autoBindSummary;
+        let summaryHtml = 'Output: ' + (data.files || []).join(', ');
+        if (bind) {
+          summaryHtml += ` | Auto-Bind DOM: ${bind.matchedElements} elemen cocok, ${bind.unmatchedElements} perlu tinjau | Steps: ${bind.implementedSteps} terimplementasi, ${bind.pendingReviewSteps} pending review`;
+          if (bind.reconError) {
+            summaryHtml += ` | ⚠️ ${bind.reconError}`;
+          }
+        }
+        document.getElementById('buildFilesText').textContent = summaryHtml;
         renderBuildTab();
-        showToast(data.checkPassed ? 'Test suite berhasil di-build & PASSED check:generated!' : 'Test suite di-build dengan peringatan.');
+        if (bind && (bind.unmatchedElements > 0 || bind.pendingReviewSteps > 0)) {
+          showToast(`Suite di-build: ${bind.implementedSteps} step otomatis ter-bind, ${bind.pendingReviewSteps} step & ${bind.unmatchedElements} elemen perlu peninjauan kembali.`);
+        } else {
+          showToast(data.checkPassed ? 'Test suite berhasil di-build & semua elemen/step ter-bind otomatis!' : 'Test suite di-build dengan peringatan.');
+        }
       } finally {
         btn.disabled = false;
       }

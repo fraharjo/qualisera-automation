@@ -933,7 +933,20 @@ export function createStudioServer(): http.Server {
             sendJson(res, 404, { error: `Draft "${feature}" tidak ditemukan.` });
             return;
           }
-          const buildRes = compileApprovedSuite(ROOT_DIR, draft);
+          let discoveredElements: import('./web-recon').DiscoveredWebElement[] = [];
+          let reconError: string | undefined;
+          if (draft.platform === 'web' && draft.targetUrl) {
+            try {
+              const recon = await runLiveWebRecon(ROOT_DIR, draft.targetUrl, feature);
+              discoveredElements = recon.elements || [];
+            } catch (e: any) {
+              reconError = `Gagal memindai DOM ${draft.targetUrl}: ${e?.message || String(e)}`;
+            }
+          }
+          const buildRes = compileApprovedSuite(ROOT_DIR, draft, {
+            discoveredElements,
+            reconError
+          });
           draft.lastBuiltAt = new Date().toISOString();
           draft.lastCheckPassed = buildRes.checkPassed;
           draft.lastCheckOutput = buildRes.checkOutput;

@@ -12,6 +12,8 @@ import {
 } from './candidate-gate';
 import { deriveScenarioTags } from './validator';
 import { runCheckGenerated } from '../check-generated';
+import { extractReconFromContent } from './web-recon';
+import { compileApprovedSuite } from './suite-compiler';
 import { CandidateAC, DraftScenario, StudioDraft } from './types';
 
 function makeCandidate(overrides: Partial<CandidateAC>): CandidateAC {
@@ -314,6 +316,82 @@ runTest('parseCandidatesFromText ignores placeholder template lines like AC-01: 
     'AC-02: ...'
   ].join('\n');
   assert.deepEqual(parseCandidatesFromText(fallbackTemplate), []);
+});
+
+runTest('extractReconFromContent discovers selectors and compileApprovedSuite auto-binds methods & steps without TODO stubs', () => {
+  const html = `
+    <html lang="en">
+      <head><title>POS Login</title></head>
+      <body>
+        <input data-testid="email-input" name="email" type="email" placeholder="Email address" required />
+        <input id="password" name="password" type="password" placeholder="Password" required />
+        <button data-testid="login-submit-btn">Sign In</button>
+      </body>
+    </html>
+  `;
+  const recon = extractReconFromContent('https://pos.example.test/login', 200, html);
+  assert.ok(recon.elements.some((e) => e.selector === '[data-testid="email-input"]' && e.kind === 'input'));
+  assert.ok(recon.elements.some((e) => e.selector === '#password' && e.kind === 'input'));
+  assert.ok(recon.elements.some((e) => e.selector === '[data-testid="login-submit-btn"]' && e.kind === 'button'));
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'qualisera-autobind-'));
+  try {
+    const draft = makeDraft({
+      feature: 'pos-login',
+      platform: 'web',
+      targetUrl: 'https://pos.example.test/login',
+      inputSourceType: 'ac',
+      scenarios: [
+        makeScenario({
+          id: 'LOGIN-P01',
+          acRef: 'AC-01',
+          title: 'Cashier signs in with valid credentials',
+          given: ['User opens the login page'],
+          when: [
+            'User enters "cashier@example.test" into email input',
+            'User clicks "Sign In" button'
+          ],
+          then: [
+            'User is redirected to "/dashboard"',
+            'Backend audit log records device fingerprint'
+          ],
+          contracts: ['pos-login-email-input', 'pos-login-submit-btn', 'pos-login-nonexistent-widget'],
+          status: 'APPROVED'
+        })
+      ]
+    });
+
+    const compiled = compileApprovedSuite(tmpRoot, draft, { discoveredElements: recon.elements });
+    const screenContent = fs.readFileSync(path.join(tmpRoot, 'generated/pos-login/pos-login.screen.ts'), 'utf-8');
+    const stepsContent = fs.readFileSync(path.join(tmpRoot, 'generated/pos-login/pos-login.steps.ts'), 'utf-8');
+
+    // Real discovered selectors & helper methods generated
+    assert.match(screenContent, /\$\('\[data-testid="email-input"\]'\)/);
+    assert.match(screenContent, /async open\(/);
+    assert.match(screenContent, /async fillPosLoginEmailInput\(/);
+    assert.match(screenContent, /async clickPosLoginSubmitBtn\(/);
+
+    // Unmatched contract flagged for review
+    assert.match(screenContent, /NEEDS REVIEW/);
+    assert.equal(compiled.autoBindSummary.unmatchedElements, 1);
+    assert.equal(compiled.autoBindSummary.needsReview.elements[0].contractId, 'pos-login-nonexistent-widget');
+
+    // ZERO old TODO stubs in steps file
+    assert.doesNotMatch(stepsContent, /TODO: Implement step/);
+
+    // Matched steps are executable WDIO code
+    assert.match(stepsContent, /await posLoginScreen\.open\(\);/);
+    assert.match(stepsContent, /await posLoginScreen\.fillPosLoginEmailInput\('cashier@example\.test'\);/);
+    assert.match(stepsContent, /await posLoginScreen\.clickPosLoginSubmitBtn\(\);/);
+    assert.match(stepsContent, /toHaveUrl\(expect\.stringContaining\('\/dashboard'\)\)/);
+
+    // Unmatched business assertion explicitly returns 'pending' (never false-positive PASS)
+    assert.match(stepsContent, /return 'pending';/);
+    assert.equal(compiled.autoBindSummary.implementedSteps, 4);
+    assert.equal(compiled.autoBindSummary.pendingReviewSteps, 1);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });
 
 console.log('\n🎉 All v3.1 candidate gate & tag rule unit tests passed!');
