@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   approveAllVisibleCandidates,
   buildApprovedAcRequirementText,
+  parseCandidatesFromText,
   sortCandidatesForReview,
   updateCandidateDecision,
   validateCandidateGate
@@ -303,6 +304,16 @@ Feature: Standard Login
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+runTest('parseCandidatesFromText ignores placeholder template lines like AC-01: ...', () => {
+  const fallbackTemplate = [
+    '[Screenshot tersimpan di: screen.png]',
+    'Mode saat ini (cli) tidak memakai Vision API key.',
+    'AC-01: ...',
+    'AC-02: ...'
+  ].join('\n');
+  assert.deepEqual(parseCandidatesFromText(fallbackTemplate), []);
 });
 
 console.log('\n🎉 All v3.1 candidate gate & tag rule unit tests passed!');

@@ -543,7 +543,7 @@ export async function generateWithProvider(
 export async function extractFlowsFromScreenshot(
   imagePath: string,
   config: AiProviderConfig
-): Promise<string> {
+): Promise<{ text: string; visionExtracted: boolean }> {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const ext = path.extname(imagePath).toLowerCase();
@@ -591,7 +591,7 @@ export async function extractFlowsFromScreenshot(
     });
     const data: any = await res.json();
     const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (text) return text.trim();
+    if (text) return { text: text.trim(), visionExtracted: true };
   }
 
   if (config.provider === 'anthropic' && config.apiKey) {
@@ -619,7 +619,7 @@ export async function extractFlowsFromScreenshot(
     });
     const data: any = await res.json();
     const text = data?.content?.[0]?.text;
-    if (text) return text.trim();
+    if (text) return { text: text.trim(), visionExtracted: true };
   }
 
   if (config.provider === 'openai' && config.apiKey) {
@@ -646,16 +646,19 @@ export async function extractFlowsFromScreenshot(
     });
     const data: any = await res.json();
     const text = data?.choices?.[0]?.message?.content;
-    if (text) return text.trim();
+    if (text) return { text: text.trim(), visionExtracted: true };
   }
 
-  return [
-    `[Screenshot tersimpan di: ${path.basename(imagePath)}]`,
-    `Mode saat ini (${config.provider}) tidak memakai Vision API key.`,
-    `Silakan lampirkan/upload screenshot ini langsung saat paste prompt ke Claude / ChatGPT / Gemini web,`,
-    `atau tambahkan ringkasan flow yang terlihat di screenshot di bawah ini:`,
-    ``,
-    `AC-01: ...`,
-    `AC-02: ...`
-  ].join('\n');
+  return {
+    visionExtracted: false,
+    text: [
+      `[Screenshot tersimpan di: ${path.basename(imagePath)}]`,
+      `Mode saat ini (${config.provider}) tidak memakai Vision API key.`,
+      `Silakan lampirkan/upload screenshot ini langsung saat paste prompt ke Claude / ChatGPT / Gemini web,`,
+      `atau tambahkan ringkasan flow yang terlihat di screenshot di bawah ini:`,
+      ``,
+      `AC-01: ...`,
+      `AC-02: ...`
+    ].join('\n')
+  };
 }

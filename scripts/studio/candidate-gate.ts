@@ -72,6 +72,14 @@ export function recalculateApprovedAcIds(candidates: CandidateAC[]): CandidateAC
   });
 }
 
+function isPlaceholderBehavior(text: string): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return true;
+  if (/^(\.{2,}|…+|tbd|todo|<[^>]+>|-+)$/i.test(cleaned)) return true;
+  const alnumCount = (cleaned.match(/[a-z0-9]/gi) || []).length;
+  return alnumCount < 4;
+}
+
 /**
  * Parse Candidate ACs from either JSON output or structured markdown output of screenshot extraction.
  */
@@ -95,7 +103,7 @@ export function parseCandidatesFromText(rawText: string): CandidateAC[] {
             basis: normalizeBasis(item.basis),
             status: 'PENDING' as CandidateStatus,
             updatedAt: new Date().toISOString()
-          })).filter((c: CandidateAC) => c.expectedBehavior.length > 0)
+          })).filter((c: CandidateAC) => !isPlaceholderBehavior(c.expectedBehavior))
         );
       }
     } catch {
@@ -152,6 +160,10 @@ export function parseCandidatesFromText(rawText: string): CandidateAC[] {
         basis = 'inferred';
       }
 
+      if (isPlaceholderBehavior(body)) {
+        continue;
+      }
+
       result.push({
         id,
         expectedBehavior: body,
@@ -162,19 +174,6 @@ export function parseCandidatesFromText(rawText: string): CandidateAC[] {
       });
       seq++;
     }
-  }
-
-  // Fallback: if no explicit CAND/AC lines found, create one inferred candidate summarizing the extracted text
-  if (result.length === 0) {
-    const firstNonHeader = lines.find((l) => l.trim().length > 10 && !l.trim().startsWith('#'))?.trim() || trimmed.slice(0, 200);
-    result.push({
-      id: 'CAND-01',
-      expectedBehavior: firstNonHeader,
-      evidence: 'Extracted screenshot/URL content',
-      basis: 'inferred',
-      status: 'PENDING',
-      updatedAt: new Date().toISOString()
-    });
   }
 
   return sortCandidatesForReview(result);

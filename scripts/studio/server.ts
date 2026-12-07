@@ -305,11 +305,33 @@ export function createStudioServer(): http.Server {
         fs.writeFileSync(savedPath, Buffer.from(contentBase64, 'base64'));
         const ext = path.extname(filename).toLowerCase();
         const isImage = ['.png', '.jpg', '.jpeg', '.webp'].includes(ext);
-        const extractedText = isImage
-          ? await extractFlowsFromScreenshot(savedPath, getActiveAiConfig())
-          : await extractRequirementText(savedPath);
-
         if (isImage) {
+          const visionRes = await extractFlowsFromScreenshot(savedPath, getActiveAiConfig());
+          const extractedText = visionRes.text;
+
+          if (!visionRes.visionExtracted) {
+            // Provider without Vision API key (e.g., cli/manual): do not create fake candidates or block the gate
+            const existing = loadDraft(feature);
+            if (existing && existing.scenarios.length === 0) {
+              saveDraft({
+                ...existing,
+                inputSourceType: 'ac',
+                candidates: [],
+                sourceFile: path.relative(ROOT_DIR, savedPath),
+                sourceText: extractedText,
+                updatedAt: new Date().toISOString()
+              });
+            }
+            sendJson(res, 200, {
+              savedPath: path.relative(ROOT_DIR, savedPath),
+              extractedText,
+              inputSourceType: 'ac',
+              visionExtracted: false,
+              candidates: []
+            });
+            return;
+          }
+
           const candidates = parseCandidatesFromText(extractedText);
           const existing = loadDraft(feature);
           const draft: StudioDraft = existing
@@ -340,12 +362,14 @@ export function createStudioServer(): http.Server {
             savedPath: path.relative(ROOT_DIR, savedPath),
             extractedText,
             inputSourceType: 'screenshot',
+            visionExtracted: true,
             candidates,
             draft
           });
           return;
         }
 
+        const extractedText = await extractRequirementText(savedPath);
         sendJson(res, 200, {
           savedPath: path.relative(ROOT_DIR, savedPath),
           extractedText,

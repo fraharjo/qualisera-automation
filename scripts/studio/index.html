@@ -1314,12 +1314,19 @@
       lastUploadedReq = data.savedPath;
       document.getElementById('inReqText').value = data.extractedText;
       document.getElementById('reqUploadStatus').textContent = `Tersimpan & diekstrak (${data.extractedText.length} karakter) ✅`;
-      if (data.draft && data.inputSourceType === 'screenshot') {
+      if (data.draft && data.inputSourceType === 'screenshot' && data.visionExtracted) {
         currentDraft = data.draft;
         localStorage.setItem('studio.activeFeature', currentDraft.feature);
         await loadDraftList();
         renderCandidateGate();
         showToast(`Screenshot diekstrak menjadi ${(data.candidates || []).length} kandidat AC! Review dulu sebelum generate.`);
+      } else if (data.visionExtracted === false) {
+        if (currentDraft && currentDraft.feature === feature) {
+          currentDraft.candidates = [];
+          currentDraft.inputSourceType = 'ac';
+        }
+        renderCandidateGate();
+        showToast('Mode saat ini tidak memakai Vision API key — silakan tulis/paste AC langsung di kotak requirement.');
       } else {
         showToast('Dokumen requirement berhasil diekstrak!');
       }
