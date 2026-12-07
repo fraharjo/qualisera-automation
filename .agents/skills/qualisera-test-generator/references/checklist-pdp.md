@@ -24,7 +24,7 @@ Read this reference **only** when the requirement covers a product detail page (
 ## 3. Negative & Edge Cases
 
 - **Unselected variant** *(when no default variant is pre-selected)*: Clicking Add to Cart prompts clear inline validation.
-- **Invalid quantity**: `0`, negative, decimal, non-numeric, or above-stock quantities are rejected or clamped.
+- **Invalid quantity**: `0`, negative, decimal, non-numeric, or above-stock quantities follow the exact AC-defined outcome (e.g., rejected with inline validation error, OR clamped to the AC min/max bound — never write an ambiguous "rejected or clamped" `Then`; if AC is silent, tag `@blocked` with a concrete `(Recommended)` `Then`).
 - **Rapid double-click on Add to Cart**: Does not exceed stock or create unintended duplicate entries.
 - **Invalid / malformed slug**: Non-existent slug (`/products/nonexistent`) shows a clean 404 page with a recovery link; uppercase or special-char slugs redirect or 404 cleanly (never HTTP 500).
 - **Stale cart / stock change**: Product deleted or stock reduced while in cart surfaces a clear message in cart/checkout.

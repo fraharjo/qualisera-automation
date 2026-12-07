@@ -91,11 +91,11 @@ AC-03: "An item name must be 1 to 50 characters. The Save button saves the item.
 | ITEM-P01 | Positive | EP | Save an item with a typical name |
 | ITEM-E01 | Edge | BVA | Name with exactly 1 character is saved |
 | ITEM-E02 | Edge | BVA | Name with exactly 50 characters is saved |
-| ITEM-N01 | Negative | BVA | Name with 51 characters is rejected with a clear message |
+| ITEM-N01 | Negative | BVA | Name with 51 characters is rejected with a validation error *(Note: native mobile inputs with `maxLength=50` may silently truncate to 50 chars instead of showing an error; expected outcome depends on platform and AC — see [design-rigor-rules.md](design-rigor-rules.md) Mobile `maxLength`)* |
 | ITEM-N02 | Negative | EP | Empty name cannot be saved |
 | ITEM-N03 | Negative | EP | Whitespace-only name cannot be saved |
-| ITEM-E03 | Edge | Error guessing | Name with emoji and accented characters is saved and displayed correctly |
-| ITEM-E04 | Edge | Error guessing | Duplicate name behavior (open question if the AC is silent) |
+| ITEM-E03 | Edge | Error guessing | Name with emoji and accented characters is persisted verbatim and rendered with exact characters (no mojibake or stripped emoji) |
+| ITEM-E04 | Edge | Error guessing | Duplicate name is rejected with a duplicate-name error (`@blocked` when AC is silent — Recommended: reject duplicate; alternative: allow duplicate) |
 | ITEM-E05 | Edge | State transition | App is backgrounded while the name field is filled; input is kept on return |
 
 Triage: P01 and N02 become `@p0 @smoke`; N01, N03, E01, E02, E03 become `@p1 @regression`; pure stress/extreme cases become `@p2 @regression`; E04 is blocked until the duplicate rule is defined; E05 is `@p2 @automated @lifecycle` if the runner can background the app.

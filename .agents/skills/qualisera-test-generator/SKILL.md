@@ -27,7 +27,7 @@ The user picks a mode in their request. Without one, use the interactive default
 | `full` | Candidate AC list (if no explicit ACs) -> matrix + feature + screen/API helper + step drafts | Gate 0 (if no explicit ACs, must stop before generating scenarios), then after Phase 7 |
 | `batch` (combines with `draft` or `full`) | as the combined mode; for screenshot/URL-only input without approval uses `@SCREENSHOT-nn` (never `@AC-nn`) | Never stops to ask: see Phase 1 (AC-less input) and Phase 2 rule 3 |
 
-Phrases like "sekali jalan", "one pass", "langsung generate semuanya" mean `full`. If the `ask_question` tool is unavailable and the user did not choose a mode, treat the run as `batch` rather than stalling.
+Phrases like "sekali jalan", "one pass", "langsung generate semuanya" mean `full`. If the `ask_question` tool is unavailable and the user did not choose a mode, treat the run as a **"batch draft"** rather than stalling (and explicitly label the output as a `batch draft`).
 
 ## Before you start
 
@@ -118,6 +118,7 @@ Rules that keep the pool reviewable:
    | Product detail page (PDP) | product detail views, variant selection or add-to-cart flows | yes + [references/checklist-pdp.md](references/checklist-pdp.md) |
    | Shopping cart | cart drawer, cart page, quantity updates or guest-to-member cart merge | yes + [references/checklist-cart.md](references/checklist-cart.md) |
    | Checkout & post-order | checkout forms, shipping, order creation, payment handoff or order history | yes + [references/checklist-checkout.md](references/checklist-checkout.md) |
+   | POS & cashier operations | POS terminals, cashier shifts, cash-out, ojol/channel pricing, stock contention across cashiers | yes + [references/checklist-pos.md](references/checklist-pos.md) |
    | Data export / document generation | application downloads or exports PDF, CSV, Excel, TXT, or JSON reports | yes |
    | Overlays, modals & navigation lifecycle | UI features dialogs, bottom sheets, drawers, modals, or multi-hop flows | yes |
    | Non-functional (network, concurrency, lifecycle, accessibility) | relevant to the architecture; counts toward the derived cap when not tied to an AC | yes |
@@ -177,7 +178,7 @@ Put `@REQ-<KEY>`, `@feature-<module>` and the platform tag on the Feature line (
 | Runner filter | `@smoke` (on `@p0` `@automated`), `@regression` (on `@p1`/`@p2` `@automated`), `@e2e` (multi-feature journeys); omit on `@manual` |
 | Execution | `@automated`, `@manual` |
 | Platform | `@android`, `@ios`, `@web` |
-| Type | `@positive`, `@negative`, `@bva`, `@functional`, `@security`, `@permission`, `@lifecycle`, `@network`, `@concurrency`, `@localization`, `@accessibility` |
+| Type | `@positive`, `@negative`, `@edge`, `@bva`, `@functional`, `@security`, `@permission`, `@lifecycle`, `@network`, `@concurrency`, `@localization`, `@accessibility` (Edge-bucket scenarios use `@edge` or a more specific Type tag such as `@bva`, `@security`, `@concurrency`, `@lifecycle`) |
 | Channel (optional) | `@api` for scenarios asserted at HTTP/contract level |
 | Status (optional) | `@assumption`, `@blocked`, `@derived` |
 
@@ -189,7 +190,8 @@ Put `@REQ-<KEY>`, `@feature-<module>` and the platform tag on the Feature line (
 1. Summary (source, feature, platform, mode, counts).
 2. Assumptions and open questions (blocking first).
 3. Traceability table: for AC-based runs (including user-confirmed `CAND-nn` -> `AC-nn`), report **AC coverage** (AC ID, source e.g. `"user-confirmed from CAND-01"`, text, scenario IDs, verdict: Full / Partial / Gap). For unapproved screenshot/URL batch runs, report **screenshot coverage** (never "AC coverage") mapped by `SCREENSHOT-nn`. `@blocked` scenarios do not count toward Full.
-4. Scenario pool: ID, AC, bucket, technique, channel, description, risk, disposition, tags, notes (include `N/A: <reason>` rows for rules that do not apply). **The description column uses the exact Scenario title** so `check:generated` can match feature and matrix.
+4. Scenario pool: ID, AC, bucket, technique, channel, description, risk, disposition, tags, notes. **The description column uses the exact Scenario title** so `check:generated` can match feature and matrix.
+   - **Applicable checklist audit (mandatory)**: For every applicable checklist (e.g., `checklist-auth`, `checklist-cart`, `checklist-pos`, etc.), record every checklist item in the matrix with its status: **`covered`** (with scenario ID), **`N/A`** (with concrete reason), or **`gap`** (with follow-up/open question).
 5. Derived scenarios (max 5) with the reason each has no confirmed AC.
 6. Dropped or merged scenarios with reasons.
 7. Manual test case reconciliation table (if manual tests were provided).
