@@ -229,7 +229,7 @@ export function buildGenerationPrompt(input: GenerateInput): string {
     `2. Enumerate thorough Positive, Negative, and Edge/BVA/Security scenarios per AC following Phase 3 & Phase 4 above (do not artificially cap coverage; cover every AC thoroughly while keeping @derived <= 5).`,
     `3. Every "then" assertion MUST be concrete, deterministic, and measurable (never vague phrases like "handled safely" or "as expected").`,
     `4. Write scenario titles and Given/When/Then steps in the same language as the requirement text.`,
-    `5. Map each scenario to an AC ID ("AC-01", "AC-02", ...) from the requirement, or "derived" (max 5 derived scenarios total) for high-risk non-functional checks.`,
+    `5. Map each scenario to an AC ID ("AC-01", "AC-02", ...) from the requirement. If the requirement text does NOT contain explicit AC-xx labels, automatically synthesize logical AC-01, AC-02, ... IDs by grouping each distinct functional behavior/flow in the requirement. Only use "derived" (max 5 derived scenarios total) for extra high-risk non-functional checks—never mark all scenarios as "derived".`,
     `6. Flag any ambiguities, missing limits, or unconfirmed backend rules in "openQuestions" and link impacted scenarios via "clarificationIds".`,
     `7. For each UI scenario, include semantic kebab-case UI element contract IDs in "contracts" (e.g. "${input.feature}-submit-btn") so developers can add data-testid / accessibilityId early.`,
     ``,
@@ -330,6 +330,28 @@ export function parseDraftJson(rawText: string): GeneratedDraftPayload {
       notes: s.notes ? String(s.notes) : ''
     };
   });
+
+  // Auto-assign AC-01, AC-02, ... if AI still marks >5 scenarios as "derived"
+  // Prioritize keeping up to 5 high-value non-functional/edge/security scenarios as "derived"
+  const derivedIndices = scenarios
+    .map((s, i) => (s.acRef === 'derived' ? i : -1))
+    .filter((i) => i !== -1);
+  if (derivedIndices.length > 5) {
+    const scoreDerived = (s: DraftScenario) =>
+      (s.typeTag === '@security' ? 4 : 0) +
+      (s.bucket === 'Edge' ? 2 : 0) +
+      (s.priority === 'p0' ? 2 : s.priority === 'p1' ? 1 : 0);
+    const sorted = [...derivedIndices].sort((a, b) => scoreDerived(scenarios[b]) - scoreDerived(scenarios[a]));
+    const keepSet = new Set(sorted.slice(0, 5));
+    let acCounter = 0;
+    for (const idx of derivedIndices) {
+      if (!keepSet.has(idx)) {
+        const acNum = Math.floor(acCounter / 4) + 1;
+        scenarios[idx].acRef = `AC-${String(acNum).padStart(2, '0')}`;
+        acCounter++;
+      }
+    }
+  }
 
   const openQuestions: OpenQuestion[] = Array.isArray(parsed.openQuestions)
     ? parsed.openQuestions.map((oq: any, idx: number) => ({
@@ -512,4 +534,114 @@ export async function generateWithProvider(
       promptVersion: PROMPT_VERSION
     }
   };
+}
+
+export async function extractFlowsFromScreenshot(
+  imagePath: string,
+  config: AiProviderConfig
+): Promise<string> {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const ext = path.extname(imagePath).toLowerCase();
+  const mime =
+    ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+  const base64 = fs.readFileSync(imagePath).toString('base64');
+
+  const visionPrompt = [
+    'Analyze this UI screenshot carefully for QA test planning.',
+    'STRICT GROUNDING RULE: Focus ONLY on the exact screen, components, labels, buttons, inputs, tabs, filters, prices, and interactive flows actually visible in this screenshot.',
+    'Do NOT invent login/registration/auth flows unless a login/auth form is actually visible in the screenshot.',
+    'List:',
+    '1. Screen/Page overview & main user goal.',
+    '2. Every visible interactive element (exact labels, tabs, category filters, search inputs, cards/buttons, toggles, form fields, empty states, action buttons) and expected behavior.',
+    '3. Structured Acceptance Criteria (AC-01, AC-02, AC-03, ...) covering every testable UI flow visible in this screenshot (initial state, filters, search, add/update/remove items, form validations, navigation tabs, non-functional checks).',
+    'Return clean plain text / markdown ready to be used as test requirements.'
+  ].join('\n');
+
+  if (config.provider === 'gemini' && config.apiKey) {
+    const model = config.model || 'gemini-2.5-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.apiKey}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: visionPrompt },
+              { inline_data: { mime_type: mime, data: base64 } }
+            ]
+          }
+        ]
+      })
+    });
+    const data: any = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (text) return text.trim();
+  }
+
+  if (config.provider === 'anthropic' && config.apiKey) {
+    const model = config.model || 'claude-sonnet-4-20250514';
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': config.apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 2048,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: mime, data: base64 } },
+              { type: 'text', text: visionPrompt }
+            ]
+          }
+        ]
+      })
+    });
+    const data: any = await res.json();
+    const text = data?.content?.[0]?.text;
+    if (text) return text.trim();
+  }
+
+  if (config.provider === 'openai' && config.apiKey) {
+    const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+    const model = config.model || 'gpt-4o-mini';
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: visionPrompt },
+              { type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } }
+            ]
+          }
+        ]
+      })
+    });
+    const data: any = await res.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (text) return text.trim();
+  }
+
+  return [
+    `[Screenshot tersimpan di: ${path.basename(imagePath)}]`,
+    `Mode saat ini (${config.provider}) tidak memakai Vision API key.`,
+    `Silakan lampirkan/upload screenshot ini langsung saat paste prompt ke Claude / ChatGPT / Gemini web,`,
+    `atau tambahkan ringkasan flow yang terlihat di screenshot di bawah ini:`,
+    ``,
+    `AC-01: ...`,
+    `AC-02: ...`
+  ].join('\n');
 }

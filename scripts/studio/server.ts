@@ -12,7 +12,8 @@ import {
   generateWithProvider,
   listProviderModels,
   parseDraftJson,
-  PROMPT_VERSION
+  PROMPT_VERSION,
+  extractFlowsFromScreenshot
 } from './ai-provider';
 import { compileApprovedSuite, extractContractsFromScenarios } from './suite-compiler';
 import { previewPromoteDiff, promoteFeatureSuite } from './promoter';
@@ -294,7 +295,11 @@ export function createStudioServer(): http.Server {
         fs.mkdirSync(dir, { recursive: true });
         const savedPath = path.join(dir, filename);
         fs.writeFileSync(savedPath, Buffer.from(contentBase64, 'base64'));
-        const extractedText = await extractRequirementText(savedPath);
+        const ext = path.extname(filename).toLowerCase();
+        const isImage = ['.png', '.jpg', '.jpeg', '.webp'].includes(ext);
+        const extractedText = isImage
+          ? await extractFlowsFromScreenshot(savedPath, getActiveAiConfig())
+          : await extractRequirementText(savedPath);
         sendJson(res, 200, {
           savedPath: path.relative(ROOT_DIR, savedPath),
           extractedText
@@ -487,6 +492,29 @@ export function createStudioServer(): http.Server {
           }));
           const annotated = annotateExistingFeatureMatches(ROOT_DIR, feature, validatedScenarios);
           const existing = loadDraft(feature);
+          const isMergeStale = body.mergeMode === 'merge_stale' && Boolean(existing);
+
+          let finalScenarios = annotated;
+          let finalOpenQuestions = payload.openQuestions;
+
+          if (isMergeStale && existing) {
+            const incomingById = new Map(annotated.map((s) => [s.id, { ...s, status: 'PENDING' as const }]));
+            const matchedIds = new Set<string>();
+            finalScenarios = existing.scenarios.map((old) => {
+              if (old.status === 'STALE' && incomingById.has(old.id)) {
+                matchedIds.add(old.id);
+                return incomingById.get(old.id)!;
+              }
+              return old;
+            });
+            for (const s of annotated) {
+              if (!matchedIds.has(s.id)) {
+                finalScenarios.push({ ...s, status: 'PENDING' });
+              }
+            }
+            finalOpenQuestions = existing.openQuestions;
+          }
+
           const draft: StudioDraft = {
             feature,
             reqKey: existing?.reqKey || String(body.reqKey || `REQ-${feature.toUpperCase()}`).replace(/^@/, ''),
@@ -498,8 +526,8 @@ export function createStudioServer(): http.Server {
             sourceText: existing?.sourceText || String(body.requirementText || ''),
             createdAt: existing?.createdAt || new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-            scenarios: annotated,
-            openQuestions: payload.openQuestions,
+            scenarios: finalScenarios,
+            openQuestions: finalOpenQuestions,
             generationHistory: existing?.generationHistory
           };
           saveDraft(draft);

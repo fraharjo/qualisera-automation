@@ -353,9 +353,9 @@
         </div>
 
         <div style="margin-bottom:14px;">
-          <label for="inReqFile">Upload File PRD / Jira (.pdf, .docx, .md, .txt, .html) — Opsional</label>
+          <label for="inReqFile">Upload File PRD / Jira / Screenshot (.pdf, .docx, .md, .txt, .html, .png, .jpg, .webp) — Opsional</label>
           <div class="row">
-            <input id="inReqFile" type="file" accept=".pdf,.docx,.md,.txt,.html,.htm,.csv,.json" style="width:auto;" onchange="uploadRequirement()" />
+            <input id="inReqFile" type="file" accept=".pdf,.docx,.md,.txt,.html,.htm,.csv,.json,.png,.jpg,.jpeg,.webp" style="width:auto;" onchange="uploadRequirement()" />
             <span id="reqUploadStatus" style="font-size:12px; color:var(--muted);"></span>
           </div>
         </div>
@@ -422,6 +422,7 @@
               <button class="filter-pill" onclick="setFilter('Positive', this)">Positive</button>
               <button class="filter-pill" onclick="setFilter('Negative', this)">Negative</button>
               <button class="filter-pill" onclick="setFilter('Edge', this)">Edge</button>
+              <button class="filter-pill" onclick="setFilter('DERIVED', this)">Derived</button>
             </div>
             <div class="row">
               <button id="btnRegenStale" class="btn sm hidden" style="border-color:var(--purple); color:#d8b4fe;" onclick="regenerateStaleScenarios()">🔄 Regenerate Stale (0)</button>
@@ -1120,8 +1121,18 @@
     }
 
     async function uploadRequirement() {
-      const file = document.getElementById('inReqFile').files[0];
+      const inputEl = document.getElementById('inReqFile');
+      const file = inputEl.files[0];
       if (!file) return;
+      const isImage = /\.(png|jpe?g|webp)$/i.test(file.name);
+      const activeProvider = document.getElementById('quickProvider')?.value || 'manual';
+      if (isImage && activeProvider === 'manual') {
+        const msg = 'Scan screenshot otomatis hanya tersedia untuk mode API Key atau Local AI CLI. Untuk mode Tanpa API Key, gunakan teks requirement atau Auto-Scan URL.';
+        document.getElementById('reqUploadStatus').textContent = '⚠️ ' + msg;
+        showToast(msg);
+        inputEl.value = '';
+        return;
+      }
       const feature = document.getElementById('inFeature').value.trim() || file.name.replace(/\.[^.]+$/, '');
       if (!document.getElementById('inFeature').value.trim()) {
         document.getElementById('inFeature').value = feature;
@@ -1210,6 +1221,7 @@
           return;
         }
         if (data.mode === 'manual') {
+          window.bridgeImportMode = 'replace';
           document.getElementById('bridgePromptBox').value = data.prompt;
           document.getElementById('manualBridgeCard').classList.remove('hidden');
           showToast('Mode Chat Bridge aktif! Copy prompt ke AI pilihanmu lalu paste JSON-nya.');
@@ -1226,8 +1238,18 @@
       }
     }
 
-    function copyBridgePrompt() {
-      navigator.clipboard.writeText(document.getElementById('bridgePromptBox').value);
+    async function copyBridgePrompt() {
+      const box = document.getElementById('bridgePromptBox');
+      if (!box || !box.value.trim()) {
+        return showToast('Prompt masih kosong. Klik "Generate Draft Scenarios" terlebih dahulu.');
+      }
+      try {
+        await navigator.clipboard.writeText(box.value);
+      } catch {
+        box.focus();
+        box.select();
+        document.execCommand('copy');
+      }
       showToast('Prompt berhasil di-copy! Paste ke Claude / ChatGPT / Gemini / Antigravity.');
     }
 
@@ -1243,11 +1265,13 @@
           reqKey: document.getElementById('inReqKey').value.trim(),
           platform: document.getElementById('inPlatform').value,
           inDevelopment: document.getElementById('inInDev').checked,
-          requirementText: document.getElementById('inReqText').value.trim()
+          requirementText: document.getElementById('inReqText').value.trim(),
+          mergeMode: window.bridgeImportMode || 'replace'
         })
       });
       const data = await res.json();
       if (!res.ok) return showToast('Error import JSON: ' + data.error);
+      window.bridgeImportMode = 'replace';
       currentDraft = data.draft;
       await loadDraftList();
       renderReviewTab();
@@ -1327,6 +1351,7 @@
       if (!currentDraft) return;
       const list = (currentDraft.scenarios || []).filter(s => {
         if (currentFilter === 'ALL') return true;
+        if (currentFilter === 'DERIVED') return String(s.acRef || '').toLowerCase() === 'derived';
         if (['PENDING', 'STALE', 'APPROVED', 'REJECTED'].includes(currentFilter)) return s.status === currentFilter;
         return s.bucket === currentFilter;
       });
@@ -1575,6 +1600,7 @@
         const data = await res.json();
         if (!res.ok) return showToast('Gagal regenerate: ' + (data.error || res.statusText));
         if (data.mode === 'manual' && data.prompt) {
+          window.bridgeImportMode = 'merge_stale';
           document.getElementById('inFeature').value = currentDraft.feature;
           document.getElementById('bridgePromptBox').value = data.prompt;
           document.getElementById('manualBridgeCard').classList.remove('hidden');
